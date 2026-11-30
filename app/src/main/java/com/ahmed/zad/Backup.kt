@@ -32,8 +32,16 @@ suspend fun importDatabase(context: Context, dbPath: String, source: Uri) = with
 
         val header = "SQLite format 3".toByteArray()
         val head = ByteArray(header.size)
-        val read = temp.inputStream().use { it.read(head) }
-        if (temp.length() < 100 || read < header.size || !head.contentEquals(header)) {
+        val complete = temp.inputStream().use { ins ->
+            var got = 0
+            while (got < head.size) {
+                val n = ins.read(head, got, head.size - got)
+                if (n < 0) break
+                got += n
+            }
+            got == head.size
+        }
+        if (temp.length() < 100 || !complete || !head.contentEquals(header)) {
             throw IllegalArgumentException("not a sqlite database")
         }
 
@@ -75,6 +83,11 @@ suspend fun importDatabase(context: Context, dbPath: String, source: Uri) = with
         throw e
     }
 
+    // Fold the live WAL into the main file so the rollback copy is complete, then close.
+    runCatching {
+        ZadDatabase.get(context).openHelper.writableDatabase
+            .query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+    }
     ZadDatabase.closeInstance()
     val dbFile = java.io.File(dbPath)
     val rollback = java.io.File(dbPath + ".prerestore")
@@ -82,7 +95,10 @@ suspend fun importDatabase(context: Context, dbPath: String, source: Uri) = with
     val shm = java.io.File(dbPath + "-shm")
     rollback.delete()
     try {
-        if (dbFile.exists()) dbFile.copyTo(rollback, overwrite = true)
+        if (dbFile.exists()) {
+            dbFile.copyTo(rollback, overwrite = true)
+            if (rollback.length() != dbFile.length()) throw java.io.IOException("rollback copy incomplete")
+        }
         wal.delete()
         shm.delete()
         if (!temp.renameTo(dbFile)) {
@@ -90,9 +106,15 @@ suspend fun importDatabase(context: Context, dbPath: String, source: Uri) = with
             temp.delete()
         }
     } catch (e: Throwable) {
-        // Put the previous database back so the app still starts.
-        if (rollback.exists()) runCatching { rollback.copyTo(dbFile, overwrite = true) }
-        temp.delete()
+        // Put the previous database back and clear stale journal files, then restart cleanly:
+        // the old database handle is already closed, so the process must not keep running.
+        runCatching {
+            wal.delete()
+            shm.delete()
+            if (rollback.exists()) rollback.copyTo(dbFile, overwrite = true)
+            temp.delete()
+        }
+        android.os.Process.killProcess(android.os.Process.myPid())
         throw e
     }
     android.os.Process.killProcess(android.os.Process.myPid())

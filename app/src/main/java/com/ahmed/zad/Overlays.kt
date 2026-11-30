@@ -25,6 +25,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -89,20 +90,27 @@ fun AddTransactionScreen(vm: MainViewModel, type: String, editId: Long? = null) 
     var receiptPath by remember(editId) { mutableStateOf(editing?.receiptPath) }
     var note by remember(editId) { mutableStateOf(editing?.note ?: "") }
     var saved by remember(editId) { mutableStateOf(false) }
+    // True once the user picked a photo in this form; until then an edit keeps the stored receipt.
+    var receiptTouched by remember(editId) { mutableStateOf(false) }
     // A photo picked in this form but never saved (replaced or form closed) is deleted.
     val originalReceipt = editing?.receiptPath
-    var latestReceipt by remember(editId) { mutableStateOf(receiptPath) }
-    latestReceipt = receiptPath
+    val latestReceipt by androidx.compose.runtime.rememberUpdatedState(receiptPath)
+    val latestSaved by androidx.compose.runtime.rememberUpdatedState(saved)
+    val latestOriginal by androidx.compose.runtime.rememberUpdatedState(originalReceipt)
     androidx.compose.runtime.DisposableEffect(editId) {
         onDispose {
             val p = latestReceipt
-            if (!saved && p != null && p != originalReceipt) runCatching { java.io.File(p).delete() }
+            if (!latestSaved && p != null && p != latestOriginal) {
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                    runCatching { java.io.File(p).delete() }
+                }
+            }
         }
     }
     fun saveEntry() {
         saved = true
         if (editId == null) vm.addTransaction(type, expression, fromAccount!!, toAccount, note.trim(), planId, category, receiptPath)
-        else vm.updateTransaction(editId, type, expression, fromAccount!!, toAccount, note.trim(), planId, category, receiptPath)
+        else vm.updateTransaction(editId, type, expression, fromAccount!!, toAccount, note.trim(), planId, category, receiptPath, keepReceipt = !receiptTouched)
     }
     var error by remember { mutableStateOf<String?>(null) }
     var overspend by remember { mutableStateOf(false) }
@@ -156,7 +164,12 @@ fun AddTransactionScreen(vm: MainViewModel, type: String, editId: Long? = null) 
         if (type == "EXPENSE") {
             ReceiptPicker(receiptPath = receiptPath, onPicked = {
                 val previous = receiptPath
-                if (previous != null && previous != originalReceipt) runCatching { java.io.File(previous).delete() }
+                if (previous != null && previous != originalReceipt) {
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                        runCatching { java.io.File(previous).delete() }
+                    }
+                }
+                receiptTouched = true
                 receiptPath = it
             })
         }

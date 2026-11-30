@@ -25,4 +25,24 @@ class FixesTest {
         assertEquals(5000L, r.extractAmountPiasters("Purchase on 2026-05-12 14:30 card 4321 EGP 50.00. Balance EGP 900.00"))
         assertNull(r.extractAmountPiasters("تم السحب من الحساب 123456 بتاريخ 12-05-2026"))
     }
+
+    @Test fun smsAmountSeparatorsAndArabicDigits() {
+        val r = SmsReceiver()
+        assertEquals(125050L, r.extractAmountPiasters("تم خصم مبلغ 1,250.50 جنيه من بطاقتك"))
+        assertEquals(125050L, r.extractAmountPiasters("تم خصم مبلغ ١٬٢٥٠٫٥٠ جنيه من بطاقتك"))
+        assertEquals(12000L, r.extractAmountPiasters("تم شراء بمبلغ ١٢٠ ج.م"))
+        assertEquals(123450L, r.extractAmountPiasters("Purchase EGP 1,234.5 at Store"))
+        assertEquals(5000L, r.extractAmountPiasters("debit LE 50 card 1234"))
+    }
+
+    @Test fun smsAmountWrongAmountCases() {
+        val r = SmsReceiver()
+        // balance figure must not be taken as the charge
+        assertEquals(12000L, r.extractAmountPiasters("رصيدك المتاح 5000 جنيه تم خصم 120 جنيه"))
+        // no marked amount: ignored
+        assertNull(r.extractAmountPiasters("Card 1234 charged on 12/05/2026 14:30"))
+        assertNull(r.extractAmountPiasters("code 482913 withdrawn"))
+        // too large for Long: ignored, not a crash
+        assertNull(r.extractAmountPiasters("EGP 99999999999999999999"))
+    }
 }

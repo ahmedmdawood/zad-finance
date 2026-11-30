@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -101,31 +103,33 @@ fun rememberZadImagePicker(
 
 /**
  * Copies a picked photo into private app storage (downscaled) and returns its path.
- * Blocking: call from a background dispatcher. The source is streamed, never fully
- * held in memory, and decoding is bounded.
+ * Blocking: call from a background dispatcher. The source is opened once and streamed to a
+ * temp file, then decoded from that file with bounded size.
  */
 fun saveReceipt(context: Context, source: Uri): String {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    context.contentResolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        ?: throw IllegalStateException("cannot read photo")
-    var sample = 1
-    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1280) sample *= 2
-    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-    val bmp = context.contentResolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it, null, opts) }
+    val tmp = File(context.cacheDir, "receipt_src_${System.nanoTime()}.tmp")
     val dir = File(context.filesDir, "receipts").apply { mkdirs() }
     val target = File(dir, "receipt_${System.currentTimeMillis()}.jpg")
     try {
+        val input = context.contentResolver.openInputStream(source)
+            ?: throw IllegalStateException("cannot read photo")
+        input.use { ins -> tmp.outputStream().use { ins.copyTo(it) } }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(tmp.absolutePath, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1280) sample *= 2
+        val bmp = BitmapFactory.decodeFile(tmp.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
         if (bmp != null) {
             target.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
             bmp.recycle()
         } else {
-            context.contentResolver.openInputStream(source)?.use { ins ->
-                target.outputStream().use { ins.copyTo(it) }
-            } ?: throw IllegalStateException("cannot read photo")
+            tmp.copyTo(target, overwrite = true)
         }
     } catch (e: Exception) {
         target.delete()
         throw e
+    } finally {
+        tmp.delete()
     }
     // A temporary camera capture from our own cache is no longer needed.
     if (source.scheme == "file") {
@@ -145,9 +149,15 @@ fun ReceiptPicker(receiptPath: String?, onPicked: (String) -> Unit) {
     fun saveInBackground(uri: Uri) {
         scope.launch {
             try {
-                val path = withContext(Dispatchers.IO) { saveReceipt(context, uri) }
-                onPicked(path)
-                error = false
+                // Not cancellable: the file must be either handed over or deleted below.
+                val path = withContext(Dispatchers.IO + NonCancellable) { saveReceipt(context, uri) }
+                if (isActive) {
+                    onPicked(path)
+                    error = false
+                } else {
+                    // The form closed before the photo was handed over.
+                    withContext(Dispatchers.IO + NonCancellable) { runCatching { File(path).delete() } }
+                }
             } catch (e: Exception) {
                 error = true
             }

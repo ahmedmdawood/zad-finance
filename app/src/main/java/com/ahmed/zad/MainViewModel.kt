@@ -10,7 +10,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -211,8 +213,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val cutoff = System.currentTimeMillis() - 30L * 86_400_000L
             val receipts = dao.purgeableReceipts(cutoff)
             dao.purgeOldTrash(cutoff)
-            receipts.forEach { path -> try { java.io.File(path).delete() } catch (e: Exception) { } }
+            withContext(Dispatchers.IO) {
+                receipts.forEach { path -> try { java.io.File(path).delete() } catch (e: Exception) { } }
+            }
         }
+    }
+
+    /** Removes receipt files no transaction (including trash) points to. Skips files newer than a day. */
+    private fun sweepOrphanReceipts() {
+        viewModelScope.launch {
+            try {
+                val referenced = dao.allReceiptPaths().toSet()
+                withContext(Dispatchers.IO) {
+                    val dir = java.io.File(getApplication<Application>().filesDir, "receipts")
+                    val cutoff = System.currentTimeMillis() - 86_400_000L
+                    dir.listFiles()?.forEach { f ->
+                        if (f.isFile && f.absolutePath !in referenced && f.lastModified() < cutoff) {
+                            try { f.delete() } catch (e: Exception) { }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+            }
+        }
+    }
+
+    init {
+        sweepOrphanReceipts()
     }
 
     private val _userName = MutableStateFlow(prefs.userName)
@@ -699,12 +726,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         planId: Long? = null,
         category: String = "أخرى",
         receiptPath: String? = null,
+        keepReceipt: Boolean = false,
     ) {
         viewModelScope.launch {
             val existing = dao.transactionById(id) ?: return@launch
             val (piasters, _) = evaluateToPiasters(expression)
-            // A missing path from the form never drops the stored receipt.
-            val newReceipt = if (type == "EXPENSE") (receiptPath ?: existing.receiptPath) else null
+            // keepReceipt = the form never touched the photo: keep what is stored.
+            // Otherwise the form's value is used as is (null means removed).
+            val newReceipt = if (type == "EXPENSE") (if (keepReceipt) existing.receiptPath else receiptPath) else null
             dao.updateTransaction(
                 existing.copy(
                     type = type,
@@ -720,7 +749,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
             val oldReceipt = existing.receiptPath
             if (oldReceipt != null && oldReceipt != newReceipt) {
-                try { java.io.File(oldReceipt).delete() } catch (e: Exception) { }
+                withContext(Dispatchers.IO) { try { java.io.File(oldReceipt).delete() } catch (e: Exception) { } }
             }
             closeOverlay()
         }
@@ -764,10 +793,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Hard delete from the trash, also removing any stored receipt photo. */
     fun deleteTransactionForever(id: Long) {
         viewModelScope.launch {
-            dao.transactionById(id)?.receiptPath?.let { path ->
-                try { java.io.File(path).delete() } catch (e: Exception) { }
-            }
+            val path = dao.transactionById(id)?.receiptPath
             dao.deleteTransaction(id)
+            if (path != null) {
+                withContext(Dispatchers.IO) { try { java.io.File(path).delete() } catch (e: Exception) { } }
+            }
         }
     }
 

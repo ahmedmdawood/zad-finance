@@ -53,19 +53,56 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 class MainActivity : FragmentActivity() {
 
     private val appVm: MainViewModel by viewModels()
-    private var externalLaunch = false
 
-    /** Pickers, camera and file dialogs leave the app briefly; they must not trigger the lock. */
-    override fun startActivityForResult(intent: android.content.Intent, requestCode: Int, options: Bundle?) {
-        externalLaunch = true
-        super.startActivityForResult(intent, requestCode, options)
+    /** Elapsed-realtime of the last launch of another screen (picker, camera, file dialog); 0 = none. */
+    private var externalLaunchAt = 0L
+
+    private inline fun <T> markExternal(launch: () -> T): T {
+        externalLaunchAt = android.os.SystemClock.elapsedRealtime()
+        try {
+            return launch()
+        } catch (e: Throwable) {
+            externalLaunchAt = 0L
+            throw e
+        }
+    }
+
+    // Every way this activity can open another screen goes through one of these.
+    override fun startActivityForResult(intent: android.content.Intent, requestCode: Int, options: Bundle?) =
+        markExternal { super.startActivityForResult(intent, requestCode, options) }
+
+    override fun startActivityForResult(intent: android.content.Intent, requestCode: Int) =
+        markExternal { super.startActivityForResult(intent, requestCode) }
+
+    override fun startActivity(intent: android.content.Intent) =
+        markExternal { super.startActivity(intent) }
+
+    override fun startActivity(intent: android.content.Intent, options: Bundle?) =
+        markExternal { super.startActivity(intent, options) }
+
+    override fun startIntentSenderForResult(
+        intent: android.content.IntentSender, requestCode: Int, fillInIntent: android.content.Intent?,
+        flagsMask: Int, flagsValues: Int, extraFlags: Int, options: Bundle?,
+    ) = markExternal {
+        super.startIntentSenderForResult(intent, requestCode, fillInIntent, flagsMask, flagsValues, extraFlags, options)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Back from our own picker/camera: stay unlocked unless it took suspiciously long.
+        if (externalLaunchAt != 0L &&
+            android.os.SystemClock.elapsedRealtime() - externalLaunchAt > EXTERNAL_GRACE_MS
+        ) appVm.lockApp()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        externalLaunchAt = 0L
     }
 
     override fun onStop() {
         super.onStop()
-        val leavingForOwnFlow = externalLaunch
-        externalLaunch = false
-        if (!isChangingConfigurations && !leavingForOwnFlow) appVm.lockApp()
+        if (!isChangingConfigurations && externalLaunchAt == 0L) appVm.lockApp()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -157,6 +194,7 @@ class MainActivity : FragmentActivity() {
     }
 
     companion object {
+        private const val EXTERNAL_GRACE_MS = 5 * 60_000L
         val quickAddRequested: androidx.compose.runtime.MutableState<Boolean> =
             androidx.compose.runtime.mutableStateOf(false)
     }

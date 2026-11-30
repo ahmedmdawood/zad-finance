@@ -183,6 +183,9 @@ interface ZadDao {
     @Query("SELECT * FROM transactions WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
     fun trashFlow(): Flow<List<TransactionEntity>>
 
+    @Query("SELECT receiptPath FROM transactions WHERE receiptPath IS NOT NULL")
+    suspend fun allReceiptPaths(): List<String>
+
     @Query("SELECT receiptPath FROM transactions WHERE deletedAt IS NOT NULL AND deletedAt < :before AND receiptPath IS NOT NULL")
     suspend fun purgeableReceipts(before: Long): List<String>
 
