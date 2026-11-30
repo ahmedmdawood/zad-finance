@@ -71,6 +71,20 @@ class SmsReceiver : BroadcastReceiver() {
      * Dates, times, card digits and balances are never picked up by position alone;
      * a message with no marked amount is ignored rather than guessed.
      */
+    private val clauseBreak = Regex("[\\n;؛!?؟]|\\.{2,}|\\.\\s|،|,\\s")
+    private val balanceWords = listOf("رصيد", "متاح", "balance", "available", "avail", "limit")
+    private val debitWords = listOf("خصم", "سحب", "شراء", "دفع", "debit", "purchase", "withdraw", "deduct", "charged", "paid")
+
+    private fun isBalanceFigure(text: String, start: Int): Boolean {
+        val before = text.substring(0, start)
+        val clauseStart = clauseBreak.findAll(before).lastOrNull()?.range?.last?.plus(1) ?: 0
+        val prefix = before.substring(clauseStart)
+        val lastBalance = balanceWords.maxOf { prefix.lastIndexOf(it) }
+        if (lastBalance < 0) return false
+        val afterBalance = prefix.substring(lastBalance)
+        return debitWords.none { afterBalance.contains(it) }
+    }
+
     fun extractAmountPiasters(text: String): Long? {
         val normalized = normalizeDigits(text).lowercase()
         val num = "(\\d{1,3}(?:,\\d{3})+|\\d+)(\\.\\d{1,2})?"
@@ -81,11 +95,10 @@ class SmsReceiver : BroadcastReceiver() {
             Regex("(?<![\\d.,:/-])$num\\s*(?:$currency)(?![\\p{L}])"),
         )
         for (re in patterns) {
-            // Skip figures that describe a balance or limit rather than the charge itself.
-            val m = re.findAll(normalized).firstOrNull { hit ->
-                val before = normalized.substring(maxOf(0, hit.range.first - 18), hit.range.first)
-                listOf("رصيد", "متاح", "balance", "available", "limit").none { before.contains(it) }
-            } ?: continue
+            // Skip figures that describe a balance or limit rather than the charge itself:
+            // a balance word earlier in the same clause, with no debit word after it.
+            val m = re.findAll(normalized).firstOrNull { hit -> !isBalanceFigure(normalized, hit.range.first) }
+                ?: continue
             val value = (m.groupValues[1] + m.groupValues[2]).replace(",", "")
             return try {
                 java.math.BigDecimal(value).movePointRight(2)

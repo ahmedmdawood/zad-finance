@@ -45,4 +45,13 @@ class FixesTest {
         // too large for Long: ignored, not a crash
         assertNull(r.extractAmountPiasters("EGP 99999999999999999999"))
     }
+
+    @Test fun smsBalanceClauseHandling() {
+        val r = SmsReceiver()
+        assertEquals(12000L, r.extractAmountPiasters("Your available account balance is 5000 EGP ... 120 EGP deducted"))
+        assertEquals(12000L, r.extractAmountPiasters("Available balance is 5000 EGP. 120 EGP has been deducted from your card"))
+        assertEquals(12000L, r.extractAmountPiasters("balance 5000 EGP debited 120 EGP"))
+        assertEquals(12000L, r.extractAmountPiasters("تم خصم 120 جنيه، رصيدك الحالي 5000 جنيه"))
+        assertNull(r.extractAmountPiasters("Your available balance is 5000 EGP"))
+    }
 }

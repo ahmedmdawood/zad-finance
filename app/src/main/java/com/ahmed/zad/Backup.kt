@@ -83,10 +83,17 @@ suspend fun importDatabase(context: Context, dbPath: String, source: Uri) = with
         throw e
     }
 
-    // Fold the live WAL into the main file so the rollback copy is complete, then close.
-    runCatching {
-        ZadDatabase.get(context).openHelper.writableDatabase
-            .query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+    // Fold the live WAL into the main file so nothing committed is lost when -wal/-shm are removed.
+    // If the checkpoint fails or is blocked, abort now: nothing has been touched yet.
+    try {
+        val busy = ZadDatabase.get(context).openHelper.writableDatabase
+            .query("PRAGMA wal_checkpoint(TRUNCATE)").use { c ->
+                if (c.moveToFirst()) c.getInt(0) else 1
+            }
+        if (busy != 0) throw java.io.IOException("database busy, checkpoint incomplete")
+    } catch (e: Throwable) {
+        temp.delete()
+        throw e
     }
     ZadDatabase.closeInstance()
     val dbFile = java.io.File(dbPath)
