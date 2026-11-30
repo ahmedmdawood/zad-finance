@@ -31,10 +31,8 @@ class SmsReceiver : BroadcastReceiver() {
         val lower = body.lowercase()
         if (debitKeywords.none { lower.contains(it) }) return
 
-        val amount = extractAmount(body) ?: return
-        if (amount <= 0) return
-
-        val piasters = (amount * 100).toLong()
+        val piasters = extractAmountPiasters(body) ?: return
+        if (piasters <= 0) return
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -56,22 +54,50 @@ class SmsReceiver : BroadcastReceiver() {
         }
     }
 
-    /** First plain number (Arabic-Indic or Latin digits, optional decimals) in the text. */
-    fun extractAmount(text: String): Double? {
-        val normalized = buildString {
-            for (c in text) {
-                when (c) {
-                    in '٠'..'٩' -> append('0' + (c - '٠'))
-                    in '۰'..'۹' -> append('0' + (c - '۰'))
-                    '٫' -> append('.')
-                    else -> append(c)
-                }
+    private fun normalizeDigits(text: String): String = buildString {
+        for (c in text) {
+            when (c) {
+                in '٠'..'٩' -> append('0' + (c - '٠'))
+                in '۰'..'۹' -> append('0' + (c - '۰'))
+                '٫' -> append('.')
+                '٬' -> append(',')
+                else -> append(c)
             }
         }
-        return Regex("(\\d{1,3}(?:,\\d{3})+|\\d+)(\\.\\d{1,2})?")
-            .find(normalized)
-            ?.value
-            ?.replace(",", "")
-            ?.toDoubleOrNull()
     }
+
+    /**
+     * The amount tied to a currency or amount marker (EGP, LE, ج.م, جنيه, مبلغ, amount).
+     * Dates, times, card digits and balances are never picked up by position alone;
+     * a message with no marked amount is ignored rather than guessed.
+     */
+    fun extractAmountPiasters(text: String): Long? {
+        val normalized = normalizeDigits(text).lowercase()
+        val num = "(\\d{1,3}(?:,\\d{3})+|\\d+)(\\.\\d{1,2})?"
+        val currency = "(?:egp|l\\.?e\\.?|ج\\.?\\s?م\\.?|جنيه|جنية)"
+        val patterns = listOf(
+            Regex("(?:مبلغ|بمبلغ|amount|amt)\\s*:?\\s*(?:$currency)?\\s*$num"),
+            Regex("(?<![\\p{L}\\d])$currency\\s*:?\\s*$num"),
+            Regex("(?<![\\d.,:/-])$num\\s*(?:$currency)(?![\\p{L}])"),
+        )
+        for (re in patterns) {
+            // Skip figures that describe a balance or limit rather than the charge itself.
+            val m = re.findAll(normalized).firstOrNull { hit ->
+                val before = normalized.substring(maxOf(0, hit.range.first - 18), hit.range.first)
+                listOf("رصيد", "متاح", "balance", "available", "limit").none { before.contains(it) }
+            } ?: continue
+            val value = (m.groupValues[1] + m.groupValues[2]).replace(",", "")
+            return try {
+                java.math.BigDecimal(value).movePointRight(2)
+                    .setScale(0, java.math.RoundingMode.HALF_UP).longValueExact()
+            } catch (e: ArithmeticException) {
+                null
+            } catch (e: NumberFormatException) {
+                null
+            }
+        }
+        return null
+    }
+
+    fun extractAmount(text: String): Double? = extractAmountPiasters(text)?.let { it / 100.0 }
 }

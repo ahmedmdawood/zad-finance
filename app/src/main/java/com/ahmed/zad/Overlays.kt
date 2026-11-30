@@ -88,7 +88,19 @@ fun AddTransactionScreen(vm: MainViewModel, type: String, editId: Long? = null) 
     var category by remember(editId) { mutableStateOf(editing?.category ?: "أخرى") }
     var receiptPath by remember(editId) { mutableStateOf(editing?.receiptPath) }
     var note by remember(editId) { mutableStateOf(editing?.note ?: "") }
+    var saved by remember(editId) { mutableStateOf(false) }
+    // A photo picked in this form but never saved (replaced or form closed) is deleted.
+    val originalReceipt = editing?.receiptPath
+    var latestReceipt by remember(editId) { mutableStateOf(receiptPath) }
+    latestReceipt = receiptPath
+    androidx.compose.runtime.DisposableEffect(editId) {
+        onDispose {
+            val p = latestReceipt
+            if (!saved && p != null && p != originalReceipt) runCatching { java.io.File(p).delete() }
+        }
+    }
     fun saveEntry() {
+        saved = true
         if (editId == null) vm.addTransaction(type, expression, fromAccount!!, toAccount, note.trim(), planId, category, receiptPath)
         else vm.updateTransaction(editId, type, expression, fromAccount!!, toAccount, note.trim(), planId, category, receiptPath)
     }
@@ -142,7 +154,11 @@ fun AddTransactionScreen(vm: MainViewModel, type: String, editId: Long? = null) 
             }
         }
         if (type == "EXPENSE") {
-            ReceiptPicker(receiptPath = receiptPath, onPicked = { receiptPath = it })
+            ReceiptPicker(receiptPath = receiptPath, onPicked = {
+                val previous = receiptPath
+                if (previous != null && previous != originalReceipt) runCatching { java.io.File(previous).delete() }
+                receiptPath = it
+            })
         }
         OutlinedTextField(
             value = note, onValueChange = { note = it },

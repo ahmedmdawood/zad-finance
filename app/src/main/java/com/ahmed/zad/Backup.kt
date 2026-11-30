@@ -18,24 +18,82 @@ suspend fun exportDatabase(context: Context, dbPath: String, target: Uri) = with
 
 /**
  * Replaces the local database with a backup file, then stops the process.
+ * The backup is copied to a temp file and checked (SQLite header, integrity,
+ * Zad tables, schema version and Room identity) before anything is replaced.
+ * The previous database is kept as a rollback copy until the swap succeeds.
  * The app must be reopened after a successful restore.
  */
 suspend fun importDatabase(context: Context, dbPath: String, source: Uri) = withContext(Dispatchers.IO) {
-    val bytes = context.contentResolver.openInputStream(source)?.use { it.readBytes() }
-        ?: throw IllegalStateException("cannot read")
-    val header = "SQLite format 3".toByteArray()
-    if (bytes.size < 100 || !bytes.copyOfRange(0, header.size).contentEquals(header)) {
-        throw IllegalArgumentException("not a sqlite database")
-    }
     val temp = java.io.File(dbPath + ".restore")
-    temp.writeBytes(bytes)
+    temp.delete()
+    try {
+        val input = context.contentResolver.openInputStream(source) ?: throw IllegalStateException("cannot read")
+        input.use { ins -> temp.outputStream().use { out -> ins.copyTo(out) } }
+
+        val header = "SQLite format 3".toByteArray()
+        val head = ByteArray(header.size)
+        val read = temp.inputStream().use { it.read(head) }
+        if (temp.length() < 100 || read < header.size || !head.contentEquals(header)) {
+            throw IllegalArgumentException("not a sqlite database")
+        }
+
+        val liveVersion: Int
+        val liveHash: String?
+        val liveDb = ZadDatabase.get(context).openHelper.readableDatabase
+        liveVersion = liveDb.version
+        liveHash = liveDb.query("SELECT identity_hash FROM room_master_table WHERE id = 42").use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+
+        val check = try {
+            android.database.sqlite.SQLiteDatabase.openDatabase(
+                temp.absolutePath, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY
+            )
+        } catch (e: Exception) {
+            throw IllegalArgumentException("not a valid database")
+        }
+        check.use { db ->
+            val ok = db.rawQuery("PRAGMA integrity_check", null).use { it.moveToFirst() && it.getString(0) == "ok" }
+            if (!ok) throw IllegalArgumentException("backup is damaged")
+            val tables = db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { c ->
+                buildSet { while (c.moveToNext()) add(c.getString(0)) }
+            }
+            if (!tables.containsAll(listOf("accounts", "transactions", "room_master_table"))) {
+                throw IllegalArgumentException("not a Zad backup")
+            }
+            val version = db.version
+            if (version < 1 || version > liveVersion) throw IllegalArgumentException("unsupported backup version")
+            if (version == liveVersion) {
+                val hash = db.rawQuery("SELECT identity_hash FROM room_master_table WHERE id = 42", null).use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                }
+                if (hash == null || hash != liveHash) throw IllegalArgumentException("backup schema mismatch")
+            }
+        }
+    } catch (e: Throwable) {
+        temp.delete()
+        throw e
+    }
+
     ZadDatabase.closeInstance()
     val dbFile = java.io.File(dbPath)
-    java.io.File(dbPath + "-wal").delete()
-    java.io.File(dbPath + "-shm").delete()
-    if (!temp.renameTo(dbFile)) {
-        temp.copyTo(dbFile, overwrite = true)
+    val rollback = java.io.File(dbPath + ".prerestore")
+    val wal = java.io.File(dbPath + "-wal")
+    val shm = java.io.File(dbPath + "-shm")
+    rollback.delete()
+    try {
+        if (dbFile.exists()) dbFile.copyTo(rollback, overwrite = true)
+        wal.delete()
+        shm.delete()
+        if (!temp.renameTo(dbFile)) {
+            temp.copyTo(dbFile, overwrite = true)
+            temp.delete()
+        }
+    } catch (e: Throwable) {
+        // Put the previous database back so the app still starts.
+        if (rollback.exists()) runCatching { rollback.copyTo(dbFile, overwrite = true) }
         temp.delete()
+        throw e
     }
     android.os.Process.killProcess(android.os.Process.myPid())
 }
