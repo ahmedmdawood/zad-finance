@@ -62,4 +62,11 @@ class FixesTest {
         assertEquals(12000L, r.extractAmountPiasters("balance EGP 5000, payment of EGP 120 done"))
         assertNull(r.extractAmountPiasters("5000 EGP is your balance"))
     }
+
+    @Test fun smsPaidAfterBalanceWord() {
+        val r = SmsReceiver()
+        assertEquals(12000L, r.extractAmountPiasters("balance EGP 5000, you paid 120 EGP"))
+        assertEquals(12000L, r.extractAmountPiasters("balance 5000 EGP you paid 120 EGP"))
+        assertEquals(12000L, r.extractAmountPiasters("available balance 5000 EGP charged 120 EGP"))
+    }
 }

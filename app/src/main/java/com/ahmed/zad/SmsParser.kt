@@ -80,7 +80,7 @@ class SmsReceiver : BroadcastReceiver() {
     )
     private val clauseBreak = Regex("[\\n;؛!?؟]|\\.{2,}|\\.\\s|،|,\\s")
     private val balanceWords = listOf("رصيد", "متاح", "balance", "available", "avail", "limit")
-    private val debitWords = listOf("خصم", "سحب", "شراء", "دفع", "debit", "purchase", "withdraw", "deduct", "charge", "pay")
+    private val debitWords = listOf("خصم", "سحب", "شراء", "دفع", "debit", "purchase", "withdraw", "deduct", "charge", "charged", "pay", "paid")
 
     private fun isBalanceFigure(text: String, start: Int, end: Int): Boolean {
         val rest = text.substring(end)
