@@ -71,11 +71,21 @@ class SmsReceiver : BroadcastReceiver() {
      * Dates, times, card digits and balances are never picked up by position alone;
      * a message with no marked amount is ignored rather than guessed.
      */
+    private val currencyPattern = "(?:egp|l\\.?e\\.?|ج\\.?\\s?م\\.?|جنيه|جنية)"
+    // After the figure, a linking verb then a balance word: "5000 EGP is your available balance".
+    private val balanceAfter = Regex(
+        "^\\s*(?:$currencyPattern)?[\\s:)-]*(?:is|was|are|as|هو|هي)\\s+" +
+            "(?:(?:your|the|current|available|remaining|account|avail|الحالي)\\s+)*" +
+            "(?:balance|available|remaining|رصيد|متاح)"
+    )
     private val clauseBreak = Regex("[\\n;؛!?؟]|\\.{2,}|\\.\\s|،|,\\s")
     private val balanceWords = listOf("رصيد", "متاح", "balance", "available", "avail", "limit")
-    private val debitWords = listOf("خصم", "سحب", "شراء", "دفع", "debit", "purchase", "withdraw", "deduct", "charged", "paid")
+    private val debitWords = listOf("خصم", "سحب", "شراء", "دفع", "debit", "purchase", "withdraw", "deduct", "charge", "pay")
 
-    private fun isBalanceFigure(text: String, start: Int): Boolean {
+    private fun isBalanceFigure(text: String, start: Int, end: Int): Boolean {
+        val rest = text.substring(end)
+        val clauseEnd = clauseBreak.find(rest)?.range?.first ?: rest.length
+        if (balanceAfter.containsMatchIn(rest.substring(0, clauseEnd))) return true
         val before = text.substring(0, start)
         val clauseStart = clauseBreak.findAll(before).lastOrNull()?.range?.last?.plus(1) ?: 0
         val prefix = before.substring(clauseStart)
@@ -88,7 +98,7 @@ class SmsReceiver : BroadcastReceiver() {
     fun extractAmountPiasters(text: String): Long? {
         val normalized = normalizeDigits(text).lowercase()
         val num = "(\\d{1,3}(?:,\\d{3})+|\\d+)(\\.\\d{1,2})?"
-        val currency = "(?:egp|l\\.?e\\.?|ج\\.?\\s?م\\.?|جنيه|جنية)"
+        val currency = currencyPattern
         val patterns = listOf(
             Regex("(?:مبلغ|بمبلغ|amount|amt)\\s*:?\\s*(?:$currency)?\\s*$num"),
             Regex("(?<![\\p{L}\\d])$currency\\s*:?\\s*$num"),
@@ -97,7 +107,7 @@ class SmsReceiver : BroadcastReceiver() {
         for (re in patterns) {
             // Skip figures that describe a balance or limit rather than the charge itself:
             // a balance word earlier in the same clause, with no debit word after it.
-            val m = re.findAll(normalized).firstOrNull { hit -> !isBalanceFigure(normalized, hit.range.first) }
+            val m = re.findAll(normalized).firstOrNull { hit -> !isBalanceFigure(normalized, hit.range.first, hit.range.last + 1) }
                 ?: continue
             val value = (m.groupValues[1] + m.groupValues[2]).replace(",", "")
             return try {

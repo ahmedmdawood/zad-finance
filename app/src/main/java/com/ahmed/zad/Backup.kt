@@ -101,6 +101,7 @@ suspend fun importDatabase(context: Context, dbPath: String, source: Uri) = with
     val wal = java.io.File(dbPath + "-wal")
     val shm = java.io.File(dbPath + "-shm")
     rollback.delete()
+    val hadDb = dbFile.exists()
     try {
         if (dbFile.exists()) {
             dbFile.copyTo(rollback, overwrite = true)
@@ -119,8 +120,11 @@ suspend fun importDatabase(context: Context, dbPath: String, source: Uri) = with
             wal.delete()
             shm.delete()
             if (rollback.exists()) rollback.copyTo(dbFile, overwrite = true)
+            else if (!hadDb) dbFile.delete() // no previous database: never leave a partial file behind
             temp.delete()
         }
+        // The old database handle is closed, so end the process; the rethrow only runs if the
+        // kill is delayed, so the caller still sees the failure.
         android.os.Process.killProcess(android.os.Process.myPid())
         throw e
     }

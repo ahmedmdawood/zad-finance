@@ -833,9 +833,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun payDebt(debtId: Long, expression: String, accountId: Long?) {
         viewModelScope.launch {
             val (piasters, _) = evaluateToPiasters(expression)
-            val debt = debts.value.firstOrNull { it.id == debtId } ?: return@launch
-            val newRemaining = Math.subtractExact(debt.remainingPiasters, piasters).coerceAtLeast(0)
-            db.withTransaction {
+            // Read inside the transaction from the database, not from the UI flow cache.
+            val done = db.withTransaction {
+                val debt = dao.debtById(debtId) ?: return@withTransaction false
+                val newRemaining = Math.subtractExact(debt.remainingPiasters, piasters).coerceAtLeast(0)
                 dao.updateDebt(
                     debt.copy(
                         remainingPiasters = newRemaining,
@@ -854,8 +855,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     )
                 }
+                true
             }
-            closeOverlay()
+            if (done) closeOverlay()
         }
     }
 
@@ -953,11 +955,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun payOccurrence(occurrenceId: Long, expression: String, accountId: Long) {
         viewModelScope.launch {
-            val occurrence = occurrences.value.firstOrNull { it.id == occurrenceId } ?: return@launch
-            if (occurrence.status == "PAID") return@launch
-            val obligation = obligations.value.firstOrNull { it.id == occurrence.obligationId } ?: return@launch
             val (piasters, _) = evaluateToPiasters(expression)
-            db.withTransaction {
+            // Read inside the transaction from the database, not from the UI flow cache.
+            val done = db.withTransaction {
+                val occurrence = dao.occurrenceById(occurrenceId) ?: return@withTransaction false
+                if (occurrence.status == "PAID") return@withTransaction false
+                val obligation = dao.obligationById(occurrence.obligationId) ?: return@withTransaction false
                 val txId = dao.insertTransaction(
                     TransactionEntity(
                         type = "EXPENSE",
@@ -970,16 +973,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 dao.updateOccurrence(
                     occurrence.copy(status = "PAID", paidTransactionId = txId, paidAmountPiasters = piasters)
                 )
+                true
             }
-            closeOverlay()
+            if (done) closeOverlay()
         }
     }
 
     fun skipOccurrence(occurrenceId: Long) {
         viewModelScope.launch {
-            val occurrence = occurrences.value.firstOrNull { it.id == occurrenceId } ?: return@launch
-            if (occurrence.status == "PENDING") {
-                dao.updateOccurrence(occurrence.copy(status = "SKIPPED"))
+            db.withTransaction {
+                val occurrence = dao.occurrenceById(occurrenceId) ?: return@withTransaction
+                if (occurrence.status == "PENDING") {
+                    dao.updateOccurrence(occurrence.copy(status = "SKIPPED"))
+                }
             }
         }
     }

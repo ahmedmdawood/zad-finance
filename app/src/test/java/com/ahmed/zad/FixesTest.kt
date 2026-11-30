@@ -54,4 +54,12 @@ class FixesTest {
         assertEquals(12000L, r.extractAmountPiasters("تم خصم 120 جنيه، رصيدك الحالي 5000 جنيه"))
         assertNull(r.extractAmountPiasters("Your available balance is 5000 EGP"))
     }
+
+    @Test fun smsBalanceAfterNumberAndPayChargeWords() {
+        val r = SmsReceiver()
+        assertEquals(12000L, r.extractAmountPiasters("EGP 5000 is your available balance. EGP 120 was charged"))
+        assertEquals(12000L, r.extractAmountPiasters("5000 EGP is your balance, you paid 120 EGP"))
+        assertEquals(12000L, r.extractAmountPiasters("balance EGP 5000, payment of EGP 120 done"))
+        assertNull(r.extractAmountPiasters("5000 EGP is your balance"))
+    }
 }
