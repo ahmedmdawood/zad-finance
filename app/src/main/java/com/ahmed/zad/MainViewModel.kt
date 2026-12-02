@@ -49,28 +49,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val db = ZadDatabase.get(app)
     private val dao = db.dao()
 
+    /** False until the first database read finished, so the UI never shows zeros that are only the empty initial value. */
+    val dataReady: StateFlow<Boolean> =
+        combine(
+            dao.accountsFlow(), dao.transactionsFlow(), dao.debtsFlow(),
+            dao.obligationsFlow(), dao.budgetsFlow(),
+        ) { _, _, _, _, _ -> kotlinx.coroutines.yield(); true }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     val accounts: StateFlow<List<AccountEntity>> =
-        dao.accountsFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        dao.accountsFlow().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val transactions: StateFlow<List<TransactionEntity>> =
-        dao.transactionsFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        dao.transactionsFlow().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val debts: StateFlow<List<DebtEntity>> =
-        dao.debtsFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        dao.debtsFlow().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val debtPayments: StateFlow<List<DebtPaymentEntity>> =
-        dao.debtPaymentsFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        dao.debtPaymentsFlow().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val salaryConfirmations: StateFlow<List<SalaryConfirmationEntity>> =
-        dao.salaryConfirmationsFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        dao.salaryConfirmationsFlow().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val obligations: StateFlow<List<ObligationEntity>> =
-        dao.obligationsFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        dao.obligationsFlow().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val occurrences: StateFlow<List<OccurrenceEntity>> =
-        dao.occurrencesFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        dao.occurrencesFlow().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val plans: StateFlow<List<PlanEntity>> =
-        dao.plansFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        dao.plansFlow().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val allocations: StateFlow<List<AllocationEntity>> =
-        dao.allocationsFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        dao.allocationsFlow().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val budgets: StateFlow<List<BudgetEntity>> =
-        dao.budgetsFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        dao.budgetsFlow().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val customCategories: StateFlow<List<CategoryEntity>> =
-        dao.categoriesFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        dao.categoriesFlow().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery
@@ -87,28 +95,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     t.category.contains(query, ignoreCase = true) ||
                     formatMoney(t.amountPiasters).contains(query.trim())
             }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Expenses recorded since the start of today. */
     val todaySpendPiasters: StateFlow<Long> =
         transactions.map { list ->
             val start = todayStartMillis()
             list.filter { it.type == "EXPENSE" && it.createdAt >= start }.sumOf { it.amountPiasters }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
 
     /** Expenses recorded since the start of the current month. */
     val monthSpendPiasters: StateFlow<Long> =
         transactions.map { list ->
             val start = monthBounds(0).first
             list.filter { it.type == "EXPENSE" && it.createdAt >= start }.sumOf { it.amountPiasters }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
 
     /** Sum of all set budgets minus this month's spend; null when no budgets are set. */
     val remainingMonthBudgetPiasters: StateFlow<Long?> =
         combine(budgets, monthSpendPiasters) { budgetsList, spent ->
             val total = budgetsList.sumOf { it.limitPiasters }
             if (total <= 0) null else total - spent
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Subtle projection: month spend scaled to the whole month; shown after the 5th. */
     val projectedMonthSpendPiasters: StateFlow<Long?> =
@@ -116,7 +124,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val day = dayOfMonth()
             if (spent <= 0 || day < 5) null
             else spent * daysInCurrentMonth() / day
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Days this week with expenses at or under the implied daily budget; null when no budgets. */
     val underBudgetDaysThisWeek: StateFlow<Pair<Int, Int>?> =
@@ -152,7 +160,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 elapsed++
             }
             under to elapsed
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Top expense categories this month, for charts. */
     val topCategoriesThisMonth: StateFlow<List<Pair<String, Long>>> =
@@ -163,7 +171,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .mapValues { (_, ts) -> ts.sumOf { it.amountPiasters } }
                 .entries.sortedByDescending { it.value }
                 .map { it.key to it.value }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Expense totals per month for the last 6 months, oldest first. */
     val monthlyExpenseSeries: StateFlow<List<Pair<String, Long>>> =
@@ -184,9 +192,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     .sumOf { it.amountPiasters }
                 label to total
             }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val trash: StateFlow<List<TransactionEntity>> =
-        dao.trashFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        dao.trashFlow().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Preset categories plus the user's own. */
     fun allCategories(): List<String> =

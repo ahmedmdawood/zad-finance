@@ -226,7 +226,10 @@ fun ZadAppContent(vm: MainViewModel) {
                     )
                 }
             })
-            else -> MainScaffold(vm)
+            else -> {
+                val ready by vm.dataReady.collectAsState()
+                if (ready) MainScaffold(vm) else androidx.compose.foundation.layout.Box(Modifier.fillMaxSize())
+            }
         }
         val needsPassword by vm.needsPasswordPrompt.collectAsState()
         if (needsPassword) PasswordPromptDialog(vm)
