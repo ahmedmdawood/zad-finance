@@ -227,6 +227,10 @@ fun ZadAppContent(vm: MainViewModel) {
                 }
             })
             else -> {
+                // Keep the data flows running while the blank gate is shown, so numbers are never an empty initial value.
+                vm.accounts.collectAsState(); vm.transactions.collectAsState(); vm.debts.collectAsState()
+                vm.obligations.collectAsState(); vm.budgets.collectAsState(); vm.plans.collectAsState()
+                vm.todaySpendPiasters.collectAsState(); vm.remainingMonthBudgetPiasters.collectAsState()
                 val ready by vm.dataReady.collectAsState()
                 if (ready) MainScaffold(vm) else androidx.compose.foundation.layout.Box(Modifier.fillMaxSize())
             }
