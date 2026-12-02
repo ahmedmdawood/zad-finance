@@ -41,7 +41,15 @@ fun exportMonthCsv(
         val account = accounts.firstOrNull { it.id == tx.accountId }?.name ?: ""
         val toAccount = tx.toAccountId?.let { id -> accounts.firstOrNull { it.id == id }?.name } ?: ""
         val pounds = (tx.amountPiasters / 100.0).toString()
-        fun esc(value: String) = "\"" + value.replace("\"", "\"\"") + "\""
+        fun esc(value: String): String {
+            // Neutralise spreadsheet formulas: after any leading whitespace, a first character of
+            // = + - @ tab CR LF gets a quote prefix. Plain numbers (optionally signed) are left alone.
+            val first = value.trimStart().firstOrNull()
+            val plainNumber = value.matches(Regex("[+-]?\\d+(\\.\\d+)?"))
+            val risky = first != null && first in "=+-@\t\r\n" && !plainNumber
+            val safe = if (risky) "'" + value else value
+            return "\"" + safe.replace("\"", "\"\"") + "\""
+        }
         sb.append(
             listOf(
                 dateFormat.format(Date(tx.createdAt)),

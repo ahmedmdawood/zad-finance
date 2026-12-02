@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
@@ -50,6 +51,59 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : FragmentActivity() {
+
+    private val appVm: MainViewModel by viewModels()
+
+    /** Elapsed-realtime of the last launch of another screen (picker, camera, file dialog); 0 = none. */
+    private var externalLaunchAt = 0L
+
+    private inline fun <T> markExternal(launch: () -> T): T {
+        externalLaunchAt = android.os.SystemClock.elapsedRealtime()
+        try {
+            return launch()
+        } catch (e: Throwable) {
+            externalLaunchAt = 0L
+            throw e
+        }
+    }
+
+    // Every way this activity can open another screen goes through one of these.
+    override fun startActivityForResult(intent: android.content.Intent, requestCode: Int, options: Bundle?) =
+        markExternal { super.startActivityForResult(intent, requestCode, options) }
+
+    override fun startActivityForResult(intent: android.content.Intent, requestCode: Int) =
+        markExternal { super.startActivityForResult(intent, requestCode) }
+
+    override fun startActivity(intent: android.content.Intent) =
+        markExternal { super.startActivity(intent) }
+
+    override fun startActivity(intent: android.content.Intent, options: Bundle?) =
+        markExternal { super.startActivity(intent, options) }
+
+    override fun startIntentSenderForResult(
+        intent: android.content.IntentSender, requestCode: Int, fillInIntent: android.content.Intent?,
+        flagsMask: Int, flagsValues: Int, extraFlags: Int, options: Bundle?,
+    ) = markExternal {
+        super.startIntentSenderForResult(intent, requestCode, fillInIntent, flagsMask, flagsValues, extraFlags, options)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Back from our own picker/camera: stay unlocked unless it took suspiciously long.
+        if (externalLaunchAt != 0L &&
+            android.os.SystemClock.elapsedRealtime() - externalLaunchAt > EXTERNAL_GRACE_MS
+        ) appVm.lockApp()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        externalLaunchAt = 0L
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && externalLaunchAt == 0L) appVm.lockApp()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -140,6 +194,7 @@ class MainActivity : FragmentActivity() {
     }
 
     companion object {
+        private const val EXTERNAL_GRACE_MS = 5 * 60_000L
         val quickAddRequested: androidx.compose.runtime.MutableState<Boolean> =
             androidx.compose.runtime.mutableStateOf(false)
     }
@@ -171,7 +226,14 @@ fun ZadAppContent(vm: MainViewModel) {
                     )
                 }
             })
-            else -> MainScaffold(vm)
+            else -> {
+                // Keep the data flows running while the blank gate is shown, so numbers are never an empty initial value.
+                vm.accounts.collectAsState(); vm.transactions.collectAsState(); vm.debts.collectAsState()
+                vm.obligations.collectAsState(); vm.budgets.collectAsState(); vm.plans.collectAsState()
+                vm.todaySpendPiasters.collectAsState(); vm.remainingMonthBudgetPiasters.collectAsState()
+                val ready by vm.dataReady.collectAsState()
+                if (ready) MainScaffold(vm) else androidx.compose.foundation.layout.Box(Modifier.fillMaxSize())
+            }
         }
         val needsPassword by vm.needsPasswordPrompt.collectAsState()
         if (needsPassword) PasswordPromptDialog(vm)

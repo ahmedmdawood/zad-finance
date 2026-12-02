@@ -3,13 +3,16 @@ package com.ahmed.zad
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -43,7 +46,16 @@ data class ZadNote(val id: Long, val text: String, val pinned: Boolean, val crea
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val prefs = ZadPrefs(app)
-    private val dao = ZadDatabase.get(app).dao()
+    private val db = ZadDatabase.get(app)
+    private val dao = db.dao()
+
+    /** False until the first database read finished, so the UI never shows zeros that are only the empty initial value. */
+    val dataReady: StateFlow<Boolean> =
+        combine(
+            dao.accountsFlow(), dao.transactionsFlow(), dao.debtsFlow(),
+            dao.obligationsFlow(), dao.budgetsFlow(),
+        ) { _, _, _, _, _ -> kotlinx.coroutines.delay(80); true }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val accounts: StateFlow<List<AccountEntity>> =
         dao.accountsFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -206,8 +218,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun purgeOldTrash() {
         viewModelScope.launch {
-            dao.purgeOldTrash(System.currentTimeMillis() - 30L * 86_400_000L)
+            val cutoff = System.currentTimeMillis() - 30L * 86_400_000L
+            val receipts = dao.purgeableReceipts(cutoff)
+            dao.purgeOldTrash(cutoff)
+            withContext(Dispatchers.IO) {
+                receipts.forEach { path -> try { java.io.File(path).delete() } catch (e: Exception) { } }
+            }
         }
+    }
+
+    /** Removes receipt files no transaction (including trash) points to. Skips files newer than a day. */
+    private fun sweepOrphanReceipts() {
+        viewModelScope.launch {
+            try {
+                val referenced = dao.allReceiptPaths().toSet()
+                withContext(Dispatchers.IO) {
+                    val dir = java.io.File(getApplication<Application>().filesDir, "receipts")
+                    val cutoff = System.currentTimeMillis() - 86_400_000L
+                    dir.listFiles()?.forEach { f ->
+                        if (f.isFile && f.absolutePath !in referenced && f.lastModified() < cutoff) {
+                            try { f.delete() } catch (e: Exception) { }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+            }
+        }
+    }
+
+    init {
+        sweepOrphanReceipts()
     }
 
     private val _userName = MutableStateFlow(prefs.userName)
@@ -361,6 +401,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.appLockEnabled = enabled
         _appLockEnabled.value = enabled
         if (enabled) _appUnlocked.value = true // enabling from inside counts as unlocked
+    }
+
+    /** Called when the app goes to the background so it asks again on return. */
+    fun lockApp() {
+        if (prefs.appLockEnabled) _appUnlocked.value = false
     }
 
     fun markAppUnlocked() {
@@ -665,14 +710,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun deleteTransaction(id: Long) {
         viewModelScope.launch {
-            dao.deleteSalaryConfirmationByTransaction(id)
-            val occurrence = dao.occurrenceByTransaction(id)
-            if (occurrence != null) {
-                dao.updateOccurrence(
-                    occurrence.copy(status = "PENDING", paidTransactionId = null, paidAmountPiasters = null)
-                )
+            db.withTransaction {
+                dao.deleteSalaryConfirmationByTransaction(id)
+                val occurrence = dao.occurrenceByTransaction(id)
+                if (occurrence != null) {
+                    dao.updateOccurrence(
+                        occurrence.copy(status = "PENDING", paidTransactionId = null, paidAmountPiasters = null)
+                    )
+                }
+                dao.softDeleteTransaction(id, System.currentTimeMillis())
             }
-            dao.softDeleteTransaction(id, System.currentTimeMillis())
         }
     }
 
@@ -687,10 +734,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         planId: Long? = null,
         category: String = "أخرى",
         receiptPath: String? = null,
+        keepReceipt: Boolean = false,
     ) {
         viewModelScope.launch {
             val existing = dao.transactionById(id) ?: return@launch
             val (piasters, _) = evaluateToPiasters(expression)
+            // keepReceipt = the form never touched the photo: keep what is stored.
+            // Otherwise the form's value is used as is (null means removed).
+            val newReceipt = if (type == "EXPENSE") (if (keepReceipt) existing.receiptPath else receiptPath) else null
             dao.updateTransaction(
                 existing.copy(
                     type = type,
@@ -700,10 +751,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     toAccountId = toAccountId,
                     planId = if (type == "EXPENSE") planId else null,
                     category = if (type == "EXPENSE") category else "أخرى",
-                    receiptPath = if (type == "EXPENSE") receiptPath else null,
+                    receiptPath = newReceipt,
                     note = note,
                 )
             )
+            val oldReceipt = existing.receiptPath
+            if (oldReceipt != null && oldReceipt != newReceipt) {
+                withContext(Dispatchers.IO) { try { java.io.File(oldReceipt).delete() } catch (e: Exception) { } }
+            }
             closeOverlay()
         }
     }
@@ -746,35 +801,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Hard delete from the trash, also removing any stored receipt photo. */
     fun deleteTransactionForever(id: Long) {
         viewModelScope.launch {
-            dao.transactionById(id)?.receiptPath?.let { path ->
-                try { java.io.File(path).delete() } catch (e: Exception) { }
-            }
+            val path = dao.transactionById(id)?.receiptPath
             dao.deleteTransaction(id)
+            if (path != null) {
+                withContext(Dispatchers.IO) { try { java.io.File(path).delete() } catch (e: Exception) { } }
+            }
         }
     }
 
     fun addDebt(person: String, direction: String, expression: String, accountId: Long?) {
         viewModelScope.launch {
             val (piasters, _) = evaluateToPiasters(expression)
-            dao.insertDebt(
-                DebtEntity(
-                    person = person,
-                    direction = direction,
-                    principalPiasters = piasters,
-                    remainingPiasters = piasters,
-                    expression = expression,
-                )
-            )
-            if (accountId != null) {
-                dao.insertTransaction(
-                    TransactionEntity(
-                        type = if (direction == "LENT") "DEBT_GIVEN" else "DEBT_BORROWED",
-                        amountPiasters = piasters,
-                        amountExpression = expression,
-                        accountId = accountId,
-                        note = person,
+            db.withTransaction {
+                dao.insertDebt(
+                    DebtEntity(
+                        person = person,
+                        direction = direction,
+                        principalPiasters = piasters,
+                        remainingPiasters = piasters,
+                        expression = expression,
                     )
                 )
+                if (accountId != null) {
+                    dao.insertTransaction(
+                        TransactionEntity(
+                            type = if (direction == "LENT") "DEBT_GIVEN" else "DEBT_BORROWED",
+                            amountPiasters = piasters,
+                            amountExpression = expression,
+                            accountId = accountId,
+                            note = person,
+                        )
+                    )
+                }
             }
             closeOverlay()
         }
@@ -783,27 +841,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun payDebt(debtId: Long, expression: String, accountId: Long?) {
         viewModelScope.launch {
             val (piasters, _) = evaluateToPiasters(expression)
-            val debt = debts.value.firstOrNull { it.id == debtId } ?: return@launch
-            val newRemaining = Math.subtractExact(debt.remainingPiasters, piasters).coerceAtLeast(0)
-            dao.updateDebt(
-                debt.copy(
-                    remainingPiasters = newRemaining,
-                    settled = newRemaining == 0L,
-                )
-            )
-            dao.insertDebtPayment(DebtPaymentEntity(debtId = debtId, amountPiasters = piasters))
-            if (accountId != null) {
-                dao.insertTransaction(
-                    TransactionEntity(
-                        type = if (debt.direction == "LENT") "DEBT_COLLECTED" else "DEBT_REPAID",
-                        amountPiasters = piasters,
-                        amountExpression = expression,
-                        accountId = accountId,
-                        note = debt.person,
+            // Read inside the transaction from the database, not from the UI flow cache.
+            val done = db.withTransaction {
+                val debt = dao.debtById(debtId) ?: return@withTransaction false
+                val newRemaining = Math.subtractExact(debt.remainingPiasters, piasters).coerceAtLeast(0)
+                dao.updateDebt(
+                    debt.copy(
+                        remainingPiasters = newRemaining,
+                        settled = newRemaining == 0L,
                     )
                 )
+                dao.insertDebtPayment(DebtPaymentEntity(debtId = debtId, amountPiasters = piasters))
+                if (accountId != null) {
+                    dao.insertTransaction(
+                        TransactionEntity(
+                            type = if (debt.direction == "LENT") "DEBT_COLLECTED" else "DEBT_REPAID",
+                            amountPiasters = piasters,
+                            amountExpression = expression,
+                            accountId = accountId,
+                            note = debt.person,
+                        )
+                    )
+                }
+                true
             }
-            closeOverlay()
+            if (done) closeOverlay()
         }
     }
 
@@ -817,23 +879,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (salaryConfirmedThisMonth()) return@launch
             val (piasters, _) = evaluateToPiasters(expression)
-            val txId = dao.insertTransaction(
-                TransactionEntity(
-                    type = "INCOME",
-                    amountPiasters = piasters,
-                    amountExpression = expression,
-                    accountId = accountId,
-                    note = "مرتب",
+            db.withTransaction {
+                val txId = dao.insertTransaction(
+                    TransactionEntity(
+                        type = "INCOME",
+                        amountPiasters = piasters,
+                        amountExpression = expression,
+                        accountId = accountId,
+                        note = "مرتب",
+                    )
                 )
-            )
-            dao.insertSalaryConfirmation(
-                SalaryConfirmationEntity(
-                    monthKey = currentMonthKey(),
-                    transactionId = txId,
-                    amountPiasters = piasters,
-                    expression = expression,
+                dao.insertSalaryConfirmation(
+                    SalaryConfirmationEntity(
+                        monthKey = currentMonthKey(),
+                        transactionId = txId,
+                        amountPiasters = piasters,
+                        expression = expression,
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -899,31 +963,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun payOccurrence(occurrenceId: Long, expression: String, accountId: Long) {
         viewModelScope.launch {
-            val occurrence = occurrences.value.firstOrNull { it.id == occurrenceId } ?: return@launch
-            if (occurrence.status == "PAID") return@launch
-            val obligation = obligations.value.firstOrNull { it.id == occurrence.obligationId } ?: return@launch
             val (piasters, _) = evaluateToPiasters(expression)
-            val txId = dao.insertTransaction(
-                TransactionEntity(
-                    type = "EXPENSE",
-                    amountPiasters = piasters,
-                    amountExpression = expression,
-                    accountId = accountId,
-                    note = obligation.title,
+            // Read inside the transaction from the database, not from the UI flow cache.
+            val done = db.withTransaction {
+                val occurrence = dao.occurrenceById(occurrenceId) ?: return@withTransaction false
+                if (occurrence.status == "PAID") return@withTransaction false
+                val obligation = dao.obligationById(occurrence.obligationId) ?: return@withTransaction false
+                val txId = dao.insertTransaction(
+                    TransactionEntity(
+                        type = "EXPENSE",
+                        amountPiasters = piasters,
+                        amountExpression = expression,
+                        accountId = accountId,
+                        note = obligation.title,
+                    )
                 )
-            )
-            dao.updateOccurrence(
-                occurrence.copy(status = "PAID", paidTransactionId = txId, paidAmountPiasters = piasters)
-            )
-            closeOverlay()
+                dao.updateOccurrence(
+                    occurrence.copy(status = "PAID", paidTransactionId = txId, paidAmountPiasters = piasters)
+                )
+                true
+            }
+            if (done) closeOverlay()
         }
     }
 
     fun skipOccurrence(occurrenceId: Long) {
         viewModelScope.launch {
-            val occurrence = occurrences.value.firstOrNull { it.id == occurrenceId } ?: return@launch
-            if (occurrence.status == "PENDING") {
-                dao.updateOccurrence(occurrence.copy(status = "SKIPPED"))
+            db.withTransaction {
+                val occurrence = dao.occurrenceById(occurrenceId) ?: return@withTransaction
+                if (occurrence.status == "PENDING") {
+                    dao.updateOccurrence(occurrence.copy(status = "SKIPPED"))
+                }
             }
         }
     }
@@ -933,17 +1003,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun addPlan(name: String, targetExpression: String, initialAllocationExpression: String?) {
         viewModelScope.launch {
             val (target, _) = evaluateToPiasters(targetExpression)
-            val planId = dao.insertPlan(
-                PlanEntity(name = name, targetPiasters = target, targetExpression = targetExpression)
-            )
-            if (!initialAllocationExpression.isNullOrBlank()) {
-                val (amount, _) = evaluateToPiasters(initialAllocationExpression)
-                if (amount > 0) {
+            val initial = if (!initialAllocationExpression.isNullOrBlank()) evaluateToPiasters(initialAllocationExpression).first else 0L
+            db.withTransaction {
+                val planId = dao.insertPlan(
+                    PlanEntity(name = name, targetPiasters = target, targetExpression = targetExpression)
+                )
+                if (initial > 0) {
                     dao.insertAllocation(
                         AllocationEntity(
                             planId = planId,
-                            amountPiasters = amount,
-                            expression = initialAllocationExpression,
+                            amountPiasters = initial,
+                            expression = initialAllocationExpression!!,
                             kind = "ALLOCATE",
                         )
                     )

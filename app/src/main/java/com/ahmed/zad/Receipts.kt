@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +57,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -97,22 +101,40 @@ fun rememberZadImagePicker(
     }
 }
 
-/** Copies a picked photo into private app storage (downscaled) and returns its path. */
+/**
+ * Copies a picked photo into private app storage (downscaled) and returns its path.
+ * Blocking: call from a background dispatcher. The source is opened once and streamed to a
+ * temp file, then decoded from that file with bounded size.
+ */
 fun saveReceipt(context: Context, source: Uri): String {
-    val bytes = context.contentResolver.openInputStream(source)?.use { it.readBytes() }
-        ?: throw IllegalStateException("cannot read photo")
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    var sample = 1
-    while (bounds.outWidth / (sample * 2) >= 1280 && bounds.outHeight / (sample * 2) >= 1280) sample *= 2
-    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    val tmp = File(context.cacheDir, "receipt_src_${System.nanoTime()}.tmp")
     val dir = File(context.filesDir, "receipts").apply { mkdirs() }
     val target = File(dir, "receipt_${System.currentTimeMillis()}.jpg")
-    if (bmp != null) {
-        target.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
-    } else {
-        target.writeBytes(bytes)
+    try {
+        val input = context.contentResolver.openInputStream(source)
+            ?: throw IllegalStateException("cannot read photo")
+        input.use { ins -> tmp.outputStream().use { ins.copyTo(it) } }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(tmp.absolutePath, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1280) sample *= 2
+        val bmp = BitmapFactory.decodeFile(tmp.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+        if (bmp != null) {
+            target.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
+            bmp.recycle()
+        } else {
+            tmp.copyTo(target, overwrite = true)
+        }
+    } catch (e: Exception) {
+        target.delete()
+        throw e
+    } finally {
+        tmp.delete()
+    }
+    // A temporary camera capture from our own cache is no longer needed.
+    if (source.scheme == "file") {
+        val path = source.path
+        if (path != null && path.startsWith(context.cacheDir.absolutePath)) runCatching { File(path).delete() }
     }
     return target.absolutePath
 }
@@ -121,18 +143,29 @@ fun saveReceipt(context: Context, source: Uri): String {
 @Composable
 fun ReceiptPicker(receiptPath: String?, onPicked: (String) -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf(false) }
     var showBrowser by remember { mutableStateOf(false) }
-    val startPicker = rememberZadImagePicker(
-        onUnavailable = { showBrowser = true },
-        onPicked = { uri ->
+    fun saveInBackground(uri: Uri) {
+        scope.launch {
             try {
-                onPicked(saveReceipt(context, uri))
-                error = false
+                // Not cancellable: the file must be either handed over or deleted below.
+                val path = withContext(Dispatchers.IO + NonCancellable) { saveReceipt(context, uri) }
+                if (isActive) {
+                    onPicked(path)
+                    error = false
+                } else {
+                    // The form closed before the photo was handed over.
+                    withContext(Dispatchers.IO + NonCancellable) { runCatching { File(path).delete() } }
+                }
             } catch (e: Exception) {
                 error = true
             }
-        },
+        }
+    }
+    val startPicker = rememberZadImagePicker(
+        onUnavailable = { showBrowser = true },
+        onPicked = { uri -> saveInBackground(uri) },
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { startPicker() }) {
@@ -144,12 +177,7 @@ fun ReceiptPicker(receiptPath: String?, onPicked: (String) -> Unit) {
         ZadPhotoBrowserDialog(
             onPick = { uri ->
                 showBrowser = false
-                try {
-                    onPicked(saveReceipt(context, uri))
-                    error = false
-                } catch (e: Exception) {
-                    error = true
-                }
+                saveInBackground(uri)
             },
             onDismiss = { showBrowser = false },
         )
@@ -168,17 +196,28 @@ fun ReceiptView(receiptPath: String) {
         Text(" الفاتورة", fontSize = 12.sp)
     }
     if (open) {
-        val bitmap = remember(receiptPath) {
-            BitmapFactory.decodeFile(receiptPath)?.asImageBitmap()
+        var bitmap by remember(receiptPath) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+        LaunchedEffect(receiptPath) {
+            bitmap = withContext(Dispatchers.IO) {
+                runCatching {
+                    val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(receiptPath, b)
+                    var sample = 1
+                    while (maxOf(b.outWidth, b.outHeight) / (sample * 2) >= 2048) sample *= 2
+                    BitmapFactory.decodeFile(receiptPath, BitmapFactory.Options().apply { inSampleSize = sample })
+                        ?.asImageBitmap()
+                }.getOrNull()
+            }
         }
         AlertDialog(
             onDismissRequest = { open = false },
             confirmButton = { Button(onClick = { open = false }) { Text("إغلاق") } },
             text = {
                 Column {
-                    if (bitmap != null) {
+                    val shown = bitmap
+                    if (shown != null) {
                         Image(
-                            bitmap = bitmap,
+                            bitmap = shown,
                             contentDescription = "الفاتورة",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
