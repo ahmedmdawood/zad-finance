@@ -36,7 +36,7 @@ class UpgradeAndReleaseNotesTest {
             old.execSQL("INSERT INTO debt_payments (id,debtId,amountPiasters,createdAt) VALUES(7,6,5000,2)")
             old.version = 2
         }
-        val db = Room.databaseBuilder(app, ZadDatabase::class.java, name).addMigrations(MIGRATION_2_3).build()
+        val db = Room.databaseBuilder(app, ZadDatabase::class.java, name).addMigrations(MIGRATION_2_3, MIGRATION_3_4).build()
         try {
             val dao = db.dao()
             val debt = checkNotNull(dao.debtById(6L))
