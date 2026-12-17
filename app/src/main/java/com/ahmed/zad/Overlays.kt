@@ -51,7 +51,7 @@ fun AccountChips(
 }
 
 @Composable
-private fun FormScaffold(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+internal fun FormScaffold(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -89,6 +89,13 @@ fun AddTransactionScreen(vm: MainViewModel, type: String, editId: Long? = null) 
     val liquid = accounts.filter { it.type != "CREDIT" || (editId != null && it.id == editingAccountIdForForm(transactions, editId)) }
 
     val editing = transactions.firstOrNull { it.id == editId }
+    if (editId != null && editing == null) { FormScaffold("تعديل الحركة", vm::closeOverlay) { Text("الحركة مش موجودة") }; return }
+    val zone = remember { java.time.ZoneId.systemDefault() }
+    val originalDate = editing?.let { java.time.Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate() }
+    var selectedDate by remember(editId) { mutableStateOf(originalDate) }
+    val customCategories by vm.customCategories.collectAsState()
+    var error by remember(editId) { mutableStateOf<String?>(null) }
+    var saving by remember(editId) { mutableStateOf(false) }
     var expression by remember(editId) { mutableStateOf(editing?.let { it.amountExpression ?: (it.amountPiasters / 100.0).toString() } ?: "") }
     var fromAccount by remember(editId) { mutableStateOf(editing?.accountId) }
     var toAccount by remember(editId) { mutableStateOf(editing?.toAccountId) }
@@ -112,11 +119,21 @@ fun AddTransactionScreen(vm: MainViewModel, type: String, editId: Long? = null) 
         }
     }
     fun saveEntry() {
-        receiptState.saved = true
-        if (editId == null) vm.addTransaction(type, expression, fromAccount!!, toAccount, note.trim(), planId, category, receiptPath)
-        else vm.updateTransaction(editId, type, expression, fromAccount!!, toAccount, note.trim(), planId, category, receiptPath, keepReceipt = !receiptTouched)
+        if (saving) return
+        if (editId == null) {
+            receiptState.saved = true
+            vm.addTransaction(type, expression, fromAccount!!, toAccount, note.trim(), planId, category, receiptPath)
+        } else {
+            val date = selectedDate?.takeIf { it != originalDate }?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()
+            saving = true
+            vm.updateTransaction(editId, type, expression, fromAccount!!, toAccount, note.trim(), planId, category,
+                receiptPath, keepReceipt = !receiptTouched, createdAt = date) { result ->
+                receiptState.saved = result == null
+                saving = false
+                error = result
+            }
+        }
     }
-    var error by remember { mutableStateOf<String?>(null) }
     var overspend by remember { mutableStateOf(false) }
     val voiceEnabled by vm.voiceEnabled.collectAsState()
     val budgets by vm.budgets.collectAsState()
@@ -139,9 +156,15 @@ fun AddTransactionScreen(vm: MainViewModel, type: String, editId: Long? = null) 
             Text("الحساب", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             AccountChips(liquid, fromAccount) { fromAccount = it }
         }
+        if (type == "CARD_PAYMENT") {
+            Text("البطاقة اللي هيتسدّد ليها", fontWeight = FontWeight.SemiBold)
+            AccountChips(accounts.filter { it.type == "CREDIT" }, toAccount) { toAccount = it }
+        }
+        selectedDate?.let { date -> EditableLedgerDate("تاريخ الحركة", date) { selectedDate = it } }
         if (type == "EXPENSE") {
             Text("الفئة", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            CategoryChips(selected = category, categories = vm.allCategories(), onSelect = { category = it })
+            CategoryChips(selected = category, categories = (EXPENSE_CATEGORIES + customCategories.map { it.name }).distinct(), onSelect = { category = it },
+                icon = { name -> customCategories.firstOrNull { it.name == name }?.icon ?: categoryEmoji(name) })
             budgets.firstOrNull { it.category == category }?.let { budget ->
                 val spent = vm.categorySpentThisMonth(category)
                 val candidate = try { evaluateToPiasters(expression).first } catch (e: EvalException) { 0L }
@@ -192,6 +215,7 @@ fun AddTransactionScreen(vm: MainViewModel, type: String, editId: Long? = null) 
                     err != null -> err
                     fromAccount == null -> "اختار الحساب"
                     type == "TRANSFER" && toAccount == null -> "اختار حساب التحويل"
+                    type == "CARD_PAYMENT" && toAccount == null -> "اختار البطاقة اللي هيتسدّد ليها"
                     else -> null
                 }
                 if (error == null) {
@@ -205,6 +229,7 @@ fun AddTransactionScreen(vm: MainViewModel, type: String, editId: Long? = null) 
                 }
             },
             modifier = Modifier.fillMaxWidth(),
+            enabled = !saving,
         ) { Text("حفظ") }
         if (liquid.isEmpty()) {
             Text("ضيف حساب الأول من تبويب الحسابات.", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
@@ -368,28 +393,34 @@ fun AddAccountScreen(vm: MainViewModel, editId: Long? = null) {
 }
 
 @Composable
-fun AddDebtScreen(vm: MainViewModel) {
+fun AddDebtScreen(vm: MainViewModel, debtId: Long? = null) {
+    val debts by vm.debts.collectAsState()
+    val debt = debts.firstOrNull { it.id == debtId }
+    if (debtId != null && debt == null) { FormScaffold("تعديل الدين", vm::closeOverlay) { Text("الدين مش موجود") }; return }
     val accounts by vm.accounts.collectAsState()
     val liquid = accounts.filter { it.type != "CREDIT" }
-    var person by remember { mutableStateOf("") }
-    var direction by remember { mutableStateOf("LENT") }
-    var expression by remember { mutableStateOf("") }
+    var person by remember(debtId) { mutableStateOf(debt?.person.orEmpty()) }
+    var direction by remember(debtId) { mutableStateOf(debt?.direction ?: "LENT") }
+    var expression by remember(debtId) { mutableStateOf(debt?.let { it.expression ?: storedAmount(it.principalPiasters) }.orEmpty()) }
     var accountId by remember { mutableStateOf<Long?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    FormScaffold("إضافة دين", onClose = { vm.closeOverlay() }) {
+    FormScaffold(if (debtId == null) "إضافة دين" else "تعديل الدين", onClose = {
+        if (debtId == null) vm.closeOverlay() else vm.openOverlay(Overlay.DebtDetail(debtId))
+    }) {
+        if (debt != null && !debt.cashLinkKnown) Text("دين قديم: أصل الدين وباقيه هيتصححوا هنا. أي حركة حساب قديمة منفصلة هتفضل في السجل زي ما هي.", fontSize = 12.sp)
         OutlinedTextField(
             value = person, onValueChange = { person = it },
             label = { Text("اسم الشخص") }, singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = direction == "LENT", onClick = { direction = "LENT" },
+            FilterChip(enabled = debt?.cashLinkKnown != false, selected = direction == "LENT", onClick = { direction = "LENT" },
                 label = { Text("لي عنده (أنا اللي سلّفت)") })
-            FilterChip(selected = direction == "BORROWED", onClick = { direction = "BORROWED" },
+            FilterChip(enabled = debt?.cashLinkKnown != false, selected = direction == "BORROWED", onClick = { direction = "BORROWED" },
                 label = { Text("عليا ليه (أنا اللي استلفت)") })
         }
         CalculatorAmountInput(value = expression, onValueChange = { expression = it }, label = "المبلغ")
-        if (liquid.isNotEmpty()) {
+        if (debtId == null && liquid.isNotEmpty()) {
             Text("ربط بحساب (اختياري)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             AccountChips(liquid, accountId) { accountId = if (accountId == it) null else it }
         }
@@ -402,7 +433,10 @@ fun AddDebtScreen(vm: MainViewModel) {
                     err != null -> err
                     else -> null
                 }
-                if (error == null) vm.addDebt(person.trim(), direction, expression, accountId)
+                if (error == null) {
+                    if (debtId == null) vm.addDebt(person.trim(), direction, expression, accountId) { error = it }
+                    else vm.editDebt(debtId, person.trim(), direction, expression) { error = it }
+                }
             },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("حفظ الدين") }
@@ -410,35 +444,46 @@ fun AddDebtScreen(vm: MainViewModel) {
 }
 
 @Composable
-fun PayDebtScreen(vm: MainViewModel, debtId: Long) {
+fun PayDebtScreen(vm: MainViewModel, debtId: Long, paymentId: Long? = null) {
+    val payments by vm.debtPayments.collectAsState()
+    val transactions by vm.transactions.collectAsState()
+    val payment = payments.firstOrNull { it.id == paymentId && it.debtId == debtId }
+    val tx = transactions.firstOrNull { it.id == payment?.cashTransactionId }
     val debts by vm.debts.collectAsState()
     val accounts by vm.accounts.collectAsState()
     val liquid = accounts.filter { it.type != "CREDIT" }
     val debt = debts.firstOrNull { it.id == debtId }
-    var expression by remember { mutableStateOf("") }
-    var accountId by remember { mutableStateOf<Long?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    if (debt == null) {
+    if (debt == null || paymentId != null && payment == null) {
         FormScaffold("تسجيل دفعة", onClose = { vm.closeOverlay() }) { Text("الدين مش موجود") }
         return
     }
-    FormScaffold("دفعة - ${debt.person}", onClose = { vm.closeOverlay() }) {
+    var expression by remember(paymentId) { mutableStateOf(payment?.let { it.expression ?: storedAmount(it.amountPiasters) }.orEmpty()) }
+    var chosenAccount by remember(paymentId) { mutableStateOf<Long?>(null) }
+    var accountTouched by remember(paymentId) { mutableStateOf(false) }
+    val accountId = if (accountTouched) chosenAccount else tx?.accountId
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    FormScaffold(if (paymentId == null) "دفعة - ${debt.person}" else "تعديل الدفعة", onClose = { vm.openOverlay(Overlay.DebtDetail(debtId)) }) {
+        if (payment?.cashLinkKnown == false) Text("الدفعة قديمة وغير مرتبطة بحركة حساب. تعديلها يصحّح الباقي، وأي حركة قديمة في السجل تفضل زي ما هي.", fontSize = 12.sp)
         Text("المتبقي: ${formatMoney(debt.remainingPiasters)}", fontWeight = FontWeight.SemiBold)
         CalculatorAmountInput(value = expression, onValueChange = { expression = it }, label = "مبلغ الدفعة")
-        if (liquid.isNotEmpty()) {
+        if (liquid.isNotEmpty() && payment?.cashLinkKnown != false) {
             Text(if (debt.direction == "LENT") "التحصيل في حساب (اختياري)" else "السداد من حساب (اختياري)",
                 fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            AccountChips(liquid, accountId) { accountId = if (accountId == it) null else it }
+            AccountChips(liquid, accountId) { accountTouched = true; chosenAccount = if (accountId == it) null else it }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
         PressScaleButton(
             onClick = {
                 val (_, err) = validatePositive(expression)
                 error = err
-                if (err == null) vm.payDebt(debtId, expression, accountId)
+                if (err == null) {
+                    saving = true
+                    vm.payDebt(debtId, expression, accountId, paymentId) { error = it; saving = false }
+                }
             },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("تسجيل الدفعة") }
+            enabled = !saving, modifier = Modifier.fillMaxWidth(),
+        ) { Text(if (paymentId == null) "تسجيل الدفعة" else "حفظ التعديل") }
     }
 }
 

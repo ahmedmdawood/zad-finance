@@ -189,7 +189,7 @@ fun DebtsTab(vm: MainViewModel) {
                             )
                             if (!hidden && debt.expression != null) {
                                 Text(
-                                    debt.expression,
+                                    arabicDigits(debt.expression),
                                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -206,6 +206,8 @@ fun DebtsTab(vm: MainViewModel) {
                             }
                         }
                     }
+                    OutlinedButton(onClick = { vm.openOverlay(Overlay.DebtDetail(debt.id)) },
+                        modifier = Modifier.fillMaxWidth()) { Text("تفاصيل وإدارة الدين", fontSize = 13.sp) }
                     if (!debt.settled) {
                         OutlinedButton(
                             onClick = { vm.openOverlay(Overlay.PayDebt(debt.id)) },

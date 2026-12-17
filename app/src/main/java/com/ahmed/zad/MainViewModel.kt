@@ -27,11 +27,15 @@ sealed class Overlay {
     data class CardPayment(val accountId: Long) : Overlay()
     data class AddAccount(val editId: Long? = null) : Overlay()
     object AddDebt : Overlay()
-    data class PayDebt(val debtId: Long) : Overlay()
+    data class EditDebt(val debtId: Long) : Overlay()
+    data class DebtDetail(val debtId: Long) : Overlay()
+    data class PayDebt(val debtId: Long, val paymentId: Long? = null) : Overlay()
     object AddObligation : Overlay()
+    data class EditObligation(val obligationId: Long) : Overlay()
     data class ObligationDetail(val obligationId: Long) : Overlay()
-    data class PayOccurrence(val occurrenceId: Long) : Overlay()
+    data class PayOccurrence(val occurrenceId: Long, val edit: Boolean = false) : Overlay()
     object AddPlan : Overlay()
+    data class EditPlan(val planId: Long) : Overlay()
     data class PlanDetail(val planId: Long) : Overlay()
     object About : Overlay()
     object Charts : Overlay()
@@ -93,7 +97,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             else list.filter { t ->
                 t.note.contains(query, ignoreCase = true) ||
                     t.category.contains(query, ignoreCase = true) ||
-                    formatMoney(t.amountPiasters).contains(query.trim())
+                    containsMoney(t.amountPiasters, query)
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -196,6 +200,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val trash: StateFlow<List<TransactionEntity>> =
         dao.trashFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private fun manage(onResult: (String?) -> Unit, work: suspend () -> Unit) {
+        viewModelScope.launch {
+            try { work(); onResult(null) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: IllegalArgumentException) { onResult(e.message ?: "راجع الحقول وحاول تاني") }
+            catch (e: EvalException) { onResult(e.message ?: "راجع المبلغ وحاول تاني") }
+            catch (_: Exception) { onResult("التغيير ما تمش. جرّب تاني.") }
+        }
+    }
+
+    fun editCustomCategory(oldName: String, name: String, icon: String, result: (String?) -> Unit) =
+        manage(result) { editCategoryAndUsage(db, oldName, name, icon) }
+
     /** Preset categories plus the user's own. */
     fun allCategories(): List<String> =
         (EXPENSE_CATEGORIES + customCategories.value.map { it.name }).distinct()
@@ -208,9 +225,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun removeCategory(name: String) {
-        viewModelScope.launch { dao.deleteCategory(name) }
-    }
+    fun removeCategory(name: String, result: (String?) -> Unit = {}) = manage(result) { dao.deleteCategory(name) }
 
     fun restoreTransaction(id: Long) {
         viewModelScope.launch { dao.restoreTransaction(id) }
@@ -384,6 +399,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _customAccountTypes.value = next
     }
 
+    fun renameCustomAccountType(old: String, input: String, result: (String?) -> Unit) = manage(result) {
+        val name = input.trim()
+        val types = _customAccountTypes.value
+        require(name.isNotBlank() && (name == old || name !in types)) { "النوع موجود أو الاسم فاضي" }
+        if (name != old) {
+            dao.renameAccountType("CUSTOM:$old", "CUSTOM:$name")
+            val next = types.map { if (it == old) name else it }
+            prefs.customAccountTypes = next
+            _customAccountTypes.value = next
+        }
+    }
+
+    fun deleteCustomAccountType(name: String, result: (String?) -> Unit) = manage(result) {
+        require(!dao.accountTypeInUse("CUSTOM:$name")) { "النوع مستخدَم. غيّر نوع الحسابات المرتبطة الأول." }
+        val next = _customAccountTypes.value.filterNot { it == name }
+        prefs.customAccountTypes = next
+        _customAccountTypes.value = next
+    }
+
     private val _voiceEnabled = MutableStateFlow(prefs.voiceEntryEnabled)
     val voiceEnabled: StateFlow<Boolean> = _voiceEnabled
 
@@ -482,6 +516,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _needsPasswordPrompt = MutableStateFlow(false)
     val needsPasswordPrompt: StateFlow<Boolean> = _needsPasswordPrompt
+
+    private val releaseVersionInfo by lazy {
+        val app = getApplication<Application>()
+        val pkg = app.packageManager.getPackageInfo(app.packageName, 0)
+        androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(pkg) to (pkg.firstInstallTime < pkg.lastUpdateTime)
+    }
+
+    private val _whatsNew = MutableStateFlow<List<ZadReleaseNotes>?>(null)
+    val whatsNew: StateFlow<List<ZadReleaseNotes>?> = _whatsNew
+
+    fun maybeShowWhatsNew() {
+        if (_whatsNew.value != null) return
+        val (code, packageWasUpdated) = releaseVersionInfo
+        val seen = prefs.seenReleaseVersionCode
+        val pending = newReleaseNotes(code, seen, packageWasUpdated)
+        if (pending.isNotEmpty()) _whatsNew.value = pending
+        else if (code > seen) prefs.seenReleaseVersionCode = code
+    }
+
+    fun showWhatsNew() { _whatsNew.value = zadReleaseNotes.filter { it.code <= releaseVersionInfo.first } }
+
+    fun acknowledgeWhatsNew() {
+        val code = releaseVersionInfo.first
+        if (code > prefs.seenReleaseVersionCode) prefs.seenReleaseVersionCode = code
+        _whatsNew.value = null
+    }
 
     fun onboardingDone(): Boolean = prefs.userName.isNotEmpty()
 
@@ -662,19 +722,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         viewModelScope.launch {
             val (piasters, _) = evaluateToPiasters(expression)
-            dao.insertTransaction(
-                TransactionEntity(
-                    type = type,
-                    amountPiasters = piasters,
-                    amountExpression = expression,
-                    accountId = accountId,
-                    toAccountId = toAccountId,
-                    planId = if (type == "EXPENSE") planId else null,
-                    category = if (type == "EXPENSE") category else "أخرى",
-                    receiptPath = if (type == "EXPENSE") receiptPath else null,
-                    note = note,
+            db.withTransaction {
+                val linkedPlan = planId?.takeIf { type == "EXPENSE" && dao.planById(it) != null }
+                dao.insertTransaction(
+                    TransactionEntity(
+                        type = type,
+                        amountPiasters = piasters,
+                        amountExpression = expression,
+                        accountId = accountId,
+                        toAccountId = toAccountId,
+                        planId = linkedPlan,
+                        category = if (type == "EXPENSE") category else "أخرى",
+                        receiptPath = if (type == "EXPENSE") receiptPath else null,
+                        note = note,
+                    )
                 )
-            )
+            }
             closeOverlay()
         }
     }
@@ -717,6 +780,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteTransaction(id: Long) {
         viewModelScope.launch {
             db.withTransaction {
+                removeCashMovementKeepingDebtWhenPrincipal(dao, id)
                 dao.deleteSalaryConfirmationByTransaction(id)
                 val occurrence = dao.occurrenceByTransaction(id)
                 if (occurrence != null) {
@@ -741,32 +805,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         category: String = "أخرى",
         receiptPath: String? = null,
         keepReceipt: Boolean = false,
-    ) {
-        viewModelScope.launch {
-            val existing = dao.transactionById(id) ?: return@launch
-            val (piasters, _) = evaluateToPiasters(expression)
-            // keepReceipt = the form never touched the photo: keep what is stored.
-            // Otherwise the form's value is used as is (null means removed).
+        createdAt: Long? = null,
+        onResult: (String?) -> Unit = {},
+    ) = manage(onResult) {
+        val (piasters, _) = evaluateToPiasters(expression)
+        val receipts = db.withTransaction {
+            val existing = dao.transactionById(id) ?: return@withTransaction null
+            val linkedPlan = planId?.takeIf { type == "EXPENSE" && dao.planById(it) != null }
+            // Keep the current receipt when the user did not touch it.
             val newReceipt = if (type == "EXPENSE") (if (keepReceipt) existing.receiptPath else receiptPath) else null
-            dao.updateTransaction(
-                existing.copy(
+            val changed = existing.copy(
                     type = type,
                     amountPiasters = piasters,
                     amountExpression = expression,
                     accountId = accountId,
                     toAccountId = toAccountId,
-                    planId = if (type == "EXPENSE") planId else null,
+                    planId = linkedPlan,
                     category = if (type == "EXPENSE") category else "أخرى",
                     receiptPath = newReceipt,
                     note = note,
-                )
+                    createdAt = createdAt ?: existing.createdAt,
             )
-            val oldReceipt = existing.receiptPath
-            if (oldReceipt != null && oldReceipt != newReceipt) {
-                withContext(Dispatchers.IO) { try { java.io.File(oldReceipt).delete() } catch (e: Exception) { } }
+            dao.salaryByTransaction(id)?.let { salary ->
+                val month = YearMonth.from(Instant.ofEpochMilli(changed.createdAt).atZone(ZoneId.systemDefault())).toString()
+                require(dao.salaryByMonth(month)?.transactionId.let { it == null || it == id }) { "فيه مرتب متسجّل للشهر ده بالفعل" }
+                dao.deleteSalaryConfirmationByTransaction(id)
+                dao.insertSalaryConfirmation(salary.copy(monthKey = month, amountPiasters = piasters, expression = expression))
             }
-            closeOverlay()
+            syncEditedCashMovement(dao, changed)
+            dao.updateTransaction(changed)
+            existing.receiptPath to newReceipt
+        } ?: throw IllegalArgumentException("الحركة مش موجودة")
+        val (oldReceipt, newReceipt) = receipts
+        if (oldReceipt != null && oldReceipt != newReceipt) {
+            withContext(Dispatchers.IO) { try { java.io.File(oldReceipt).delete() } catch (e: Exception) { } }
         }
+        closeOverlay()
     }
 
     fun setTransactionHidden(id: Long, hidden: Boolean) {
@@ -815,65 +889,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun addDebt(person: String, direction: String, expression: String, accountId: Long?) {
-        viewModelScope.launch {
-            val (piasters, _) = evaluateToPiasters(expression)
-            db.withTransaction {
-                dao.insertDebt(
-                    DebtEntity(
-                        person = person,
-                        direction = direction,
-                        principalPiasters = piasters,
-                        remainingPiasters = piasters,
-                        expression = expression,
-                    )
-                )
-                if (accountId != null) {
-                    dao.insertTransaction(
-                        TransactionEntity(
-                            type = if (direction == "LENT") "DEBT_GIVEN" else "DEBT_BORROWED",
-                            amountPiasters = piasters,
-                            amountExpression = expression,
-                            accountId = accountId,
-                            note = person,
-                        )
-                    )
-                }
-            }
-            closeOverlay()
-        }
-    }
 
-    fun payDebt(debtId: Long, expression: String, accountId: Long?) {
-        viewModelScope.launch {
-            val (piasters, _) = evaluateToPiasters(expression)
-            // Read inside the transaction from the database, not from the UI flow cache.
-            val done = db.withTransaction {
-                val debt = dao.debtById(debtId) ?: return@withTransaction false
-                val newRemaining = Math.subtractExact(debt.remainingPiasters, piasters).coerceAtLeast(0)
-                dao.updateDebt(
-                    debt.copy(
-                        remainingPiasters = newRemaining,
-                        settled = newRemaining == 0L,
-                    )
-                )
-                dao.insertDebtPayment(DebtPaymentEntity(debtId = debtId, amountPiasters = piasters))
-                if (accountId != null) {
-                    dao.insertTransaction(
-                        TransactionEntity(
-                            type = if (debt.direction == "LENT") "DEBT_COLLECTED" else "DEBT_REPAID",
-                            amountPiasters = piasters,
-                            amountExpression = expression,
-                            accountId = accountId,
-                            note = debt.person,
-                        )
-                    )
-                }
-                true
-            }
-            if (done) closeOverlay()
-        }
-    }
+    fun addDebt(person: String, direction: String, expression: String, accountId: Long?, result: (String?) -> Unit = {}) =
+        manage(result) { addDebtAndLink(db, person, direction, expression, accountId); closeOverlay() }
+
+    fun editDebt(id: Long, person: String, direction: String, expression: String, result: (String?) -> Unit) =
+        manage(result) { changeDebt(db, id, person, direction, expression); openOverlay(Overlay.DebtDetail(id)) }
+
+    fun deleteDebt(id: Long, result: (String?) -> Unit) = manage(result) { removeDebt(db, id); closeOverlay() }
+
+    fun payDebt(debtId: Long, expression: String, accountId: Long?, paymentId: Long? = null, result: (String?) -> Unit = {}) =
+        manage(result) { saveDebtPayment(db, debtId, paymentId, expression, accountId); openOverlay(Overlay.DebtDetail(debtId)) }
+
+    fun deleteDebtPayment(id: Long, result: (String?) -> Unit) = manage(result) { removeDebtPayment(db, id) }
 
     fun currentMonthKey(): String = YearMonth.now().toString()
 
@@ -909,110 +937,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- recurring obligations ----------
 
-    fun addObligation(title: String, expression: String, cycle: String, customDays: Int?, startDate: Long) {
-        viewModelScope.launch {
-            val (piasters, _) = evaluateToPiasters(expression)
-            val id = dao.insertObligation(
-                ObligationEntity(
-                    title = title,
-                    amountPiasters = piasters,
-                    expression = expression,
-                    cycle = cycle,
-                    customIntervalDays = customDays,
-                    startDate = startDate,
-                )
-            )
-            dao.insertOccurrence(OccurrenceEntity(obligationId = id, dueDate = startDate, status = "PENDING"))
-            closeOverlay()
+    fun addObligation(title: String, expression: String, cycle: String, customDays: Int?, startDate: Long,
+                      result: (String?) -> Unit = {}) = manage(result) {
+        saveObligation(db, null, title, expression, cycle, customDays, startDate)
+        closeOverlay()
+    }
+
+    fun editObligation(id: Long, title: String, expression: String, cycle: String, days: Int?, start: Long,
+                       active: Boolean, result: (String?) -> Unit) = manage(result) {
+        saveObligation(db, id, title, expression, cycle, days, start, active)
+        openOverlay(Overlay.ObligationDetail(id))
+    }
+
+    fun deleteObligation(id: Long, result: (String?) -> Unit) = manage(result) {
+        deleteRecurringObligation(db, id)
+        closeOverlay()
+    }
+
+    fun ensureOccurrences() { viewModelScope.launch { refillObligations(db) } }
+
+    fun payOccurrence(id: Long, expression: String, accountId: Long, edit: Boolean = false, result: (String?) -> Unit = {}) =
+        manage(result) {
+            val obligation = dao.occurrenceById(id)?.obligationId
+            saveOccurrencePayment(db, id, expression, accountId, edit)
+            if (obligation != null) openOverlay(Overlay.ObligationDetail(obligation)) else closeOverlay()
         }
-    }
 
-    fun setObligationActive(obligation: ObligationEntity, active: Boolean) {
-        viewModelScope.launch { dao.updateObligation(obligation.copy(active = active)) }
-    }
+    fun cancelOccurrence(id: Long, result: (String?) -> Unit) = manage(result) { cancelOccurrencePayment(db, id) }
 
-    private fun nextDueDate(obligation: ObligationEntity, after: Long): Long {
-        val zone = ZoneId.systemDefault()
-        val date = Instant.ofEpochMilli(after).atZone(zone).toLocalDate()
-        val next = when (obligation.cycle) {
-            "WEEKLY" -> date.plusWeeks(1)
-            "CUSTOM_DAYS" -> date.plusDays((obligation.customIntervalDays ?: 30).toLong())
-            else -> date.plusMonths(1)
-        }
-        return next.atStartOfDay(zone).toInstant().toEpochMilli()
-    }
-
-    /** Generates PENDING occurrences up to 90 days ahead for every active obligation. */
-    fun ensureOccurrences() {
-        viewModelScope.launch {
-            val horizon = LocalDate.now().plusDays(90)
-                .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            for (obligation in obligations.value) {
-                if (!obligation.active) continue
-                var last = dao.maxOccurrenceDueDate(obligation.id) ?: obligation.startDate
-                if (dao.maxOccurrenceDueDate(obligation.id) == null) {
-                    dao.insertOccurrence(
-                        OccurrenceEntity(obligationId = obligation.id, dueDate = obligation.startDate, status = "PENDING")
-                    )
-                }
-                var next = nextDueDate(obligation, last)
-                while (next <= horizon) {
-                    dao.insertOccurrence(
-                        OccurrenceEntity(obligationId = obligation.id, dueDate = next, status = "PENDING")
-                    )
-                    last = next
-                    next = nextDueDate(obligation, last)
-                }
-            }
-        }
-    }
-
-    fun payOccurrence(occurrenceId: Long, expression: String, accountId: Long) {
-        viewModelScope.launch {
-            val (piasters, _) = evaluateToPiasters(expression)
-            // Read inside the transaction from the database, not from the UI flow cache.
-            val done = db.withTransaction {
-                val occurrence = dao.occurrenceById(occurrenceId) ?: return@withTransaction false
-                if (occurrence.status == "PAID") return@withTransaction false
-                val obligation = dao.obligationById(occurrence.obligationId) ?: return@withTransaction false
-                val txId = dao.insertTransaction(
-                    TransactionEntity(
-                        type = "EXPENSE",
-                        amountPiasters = piasters,
-                        amountExpression = expression,
-                        accountId = accountId,
-                        note = obligation.title,
-                    )
-                )
-                dao.updateOccurrence(
-                    occurrence.copy(status = "PAID", paidTransactionId = txId, paidAmountPiasters = piasters)
-                )
-                true
-            }
-            if (done) closeOverlay()
-        }
-    }
-
-    fun skipOccurrence(occurrenceId: Long) {
+    fun skipOccurrence(id: Long, undo: Boolean = false) {
         viewModelScope.launch {
             db.withTransaction {
-                val occurrence = dao.occurrenceById(occurrenceId) ?: return@withTransaction
-                if (occurrence.status == "PENDING") {
-                    dao.updateOccurrence(occurrence.copy(status = "SKIPPED"))
-                }
+                val row = dao.occurrenceById(id) ?: return@withTransaction
+                val expected = if (undo) "SKIPPED" else "PENDING"
+                if (row.status == expected) dao.updateOccurrence(row.copy(status = if (undo) "PENDING" else "SKIPPED"))
             }
         }
     }
 
     // ---------- financial plans ----------
 
-    fun addPlan(name: String, targetExpression: String, initialAllocationExpression: String?) {
+    fun addPlan(name: String, targetExpression: String, initialAllocationExpression: String?, planDate: Long) {
         viewModelScope.launch {
             val (target, _) = evaluateToPiasters(targetExpression)
             val initial = if (!initialAllocationExpression.isNullOrBlank()) evaluateToPiasters(initialAllocationExpression).first else 0L
             db.withTransaction {
                 val planId = dao.insertPlan(
-                    PlanEntity(name = name, targetPiasters = target, targetExpression = targetExpression)
+                    PlanEntity(name = name, targetPiasters = target, targetExpression = targetExpression, createdAt = planDate)
                 )
                 if (initial > 0) {
                     dao.insertAllocation(
@@ -1029,19 +1000,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun editPlan(id: Long, name: String, targetExpression: String, date: Long, status: String,
+                 onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val updated = changePlan(db, id, name, targetExpression, date, status)
+                if (updated) openOverlay(Overlay.PlanDetail(id))
+                onResult(if (updated) null else "الخطة مش موجودة")
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { onResult("حفظ التعديل ما تمش. جرّب تاني.") }
+        }
+    }
+
+    fun deletePlan(id: Long, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                deletePlanKeepingTransactions(db, id)
+                closeOverlay()
+                onResult(null)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { onResult("حذف الخطة ما تمش. جرّب تاني.") }
+        }
+    }
+
     fun setPlanStatus(plan: PlanEntity, status: String) {
-        viewModelScope.launch { dao.updatePlan(plan.copy(status = status)) }
+        viewModelScope.launch { dao.updatePlanStatus(plan.id, status) }
     }
 
     /** Allocating money to a plan earmarks liquidity; it is not an expense. */
     fun allocateToPlan(planId: Long, expression: String, kind: String) {
         viewModelScope.launch {
             val (piasters, _) = evaluateToPiasters(expression)
-            dao.insertAllocation(
-                AllocationEntity(planId = planId, amountPiasters = piasters, expression = expression, kind = kind)
-            )
+            db.withTransaction {
+                if (dao.planById(planId)?.status != "ACTIVE") return@withTransaction
+                dao.insertAllocation(AllocationEntity(planId = planId, amountPiasters = piasters, expression = expression, kind = kind))
+            }
         }
     }
+
+    fun editAllocation(id: Long, expression: String, date: Long, kind: String, result: (String?) -> Unit) =
+        manage(result) { editPlanAllocation(db, id, expression, date, kind) }
+
+    fun deleteAllocation(id: Long, result: (String?) -> Unit) = manage(result) { removePlanAllocation(db, id) }
 
     // ---------- totals ----------
 

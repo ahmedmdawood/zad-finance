@@ -65,6 +65,8 @@ data class DebtEntity(
     val expression: String? = null,
     val settled: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
+    val cashTransactionId: Long? = null,
+    @androidx.room.ColumnInfo(defaultValue = "0") val cashLinkKnown: Boolean = false,
 )
 
 @Entity(tableName = "debt_payments")
@@ -73,6 +75,9 @@ data class DebtPaymentEntity(
     val debtId: Long,
     val amountPiasters: Long,
     val createdAt: Long = System.currentTimeMillis(),
+    val cashTransactionId: Long? = null,
+    @androidx.room.ColumnInfo(defaultValue = "0") val cashLinkKnown: Boolean = false,
+    val expression: String? = null,
 )
 
 @Entity(tableName = "salary_confirmations")
@@ -149,6 +154,9 @@ interface ZadDao {
     @Query("SELECT * FROM accounts ORDER BY createdAt ASC")
     fun accountsFlow(): Flow<List<AccountEntity>>
 
+    @Query("UPDATE accounts SET type = :newType WHERE type = :oldType") suspend fun renameAccountType(oldType: String, newType: String)
+    @Query("SELECT EXISTS(SELECT 1 FROM accounts WHERE type = :type)") suspend fun accountTypeInUse(type: String): Boolean
+
     @Insert
     suspend fun insertTransaction(transaction: TransactionEntity): Long
 
@@ -216,6 +224,12 @@ interface ZadDao {
     @Query("DELETE FROM custom_categories WHERE name = :name")
     suspend fun deleteCategory(name: String)
 
+    @Query("SELECT * FROM custom_categories WHERE name = :name") suspend fun categoryByName(name: String): CategoryEntity?
+    @Update suspend fun updateCategory(category: CategoryEntity)
+    @Query("UPDATE transactions SET category = :newName WHERE category = :oldName")
+    suspend fun renameTransactionCategory(oldName: String, newName: String)
+    @Query("SELECT * FROM category_budgets WHERE category = :name") suspend fun budgetByCategory(name: String): BudgetEntity?
+
     @Query("SELECT * FROM custom_categories ORDER BY name ASC")
     fun categoriesFlow(): Flow<List<CategoryEntity>>
 
@@ -231,6 +245,15 @@ interface ZadDao {
     @Insert
     suspend fun insertDebtPayment(payment: DebtPaymentEntity): Long
 
+    @Update suspend fun updateDebtPayment(payment: DebtPaymentEntity)
+    @Query("SELECT * FROM debt_payments WHERE id = :id") suspend fun debtPaymentById(id: Long): DebtPaymentEntity?
+    @Query("SELECT * FROM debt_payments WHERE debtId = :id") suspend fun paymentsForDebt(id: Long): List<DebtPaymentEntity>
+    @Query("SELECT * FROM debt_payments WHERE cashTransactionId = :txId LIMIT 1") suspend fun paymentByCashTransaction(txId: Long): DebtPaymentEntity?
+    @Query("SELECT * FROM debts WHERE cashTransactionId = :txId LIMIT 1") suspend fun debtByCashTransaction(txId: Long): DebtEntity?
+    @Query("DELETE FROM debt_payments WHERE id = :id") suspend fun deleteDebtPaymentById(id: Long)
+    @Query("DELETE FROM debt_payments WHERE debtId = :id") suspend fun deleteDebtPayments(id: Long)
+    @Query("DELETE FROM debts WHERE id = :id") suspend fun deleteDebtById(id: Long)
+
     @Query("SELECT * FROM debt_payments ORDER BY createdAt ASC")
     fun debtPaymentsFlow(): Flow<List<DebtPaymentEntity>>
 
@@ -239,6 +262,9 @@ interface ZadDao {
 
     @Query("SELECT * FROM salary_confirmations ORDER BY monthKey DESC")
     fun salaryConfirmationsFlow(): Flow<List<SalaryConfirmationEntity>>
+
+    @Query("SELECT * FROM salary_confirmations WHERE transactionId = :id LIMIT 1") suspend fun salaryByTransaction(id: Long): SalaryConfirmationEntity?
+    @Query("SELECT * FROM salary_confirmations WHERE monthKey = :key") suspend fun salaryByMonth(key: String): SalaryConfirmationEntity?
 
     @Query("DELETE FROM salary_confirmations WHERE transactionId = :transactionId")
     suspend fun deleteSalaryConfirmationByTransaction(transactionId: Long)
@@ -257,6 +283,13 @@ interface ZadDao {
 
     @Update
     suspend fun updateOccurrence(occurrence: OccurrenceEntity)
+
+    @Query("SELECT * FROM obligation_occurrences WHERE obligationId = :id ORDER BY dueDate ASC")
+    suspend fun occurrencesForObligation(id: Long): List<OccurrenceEntity>
+    @Query("DELETE FROM obligation_occurrences WHERE obligationId = :id AND status = 'PENDING' AND dueDate >= :from")
+    suspend fun clearFuturePendingOccurrences(id: Long, from: Long)
+    @Query("DELETE FROM obligation_occurrences WHERE obligationId = :id") suspend fun deleteOccurrencesForObligation(id: Long)
+    @Query("DELETE FROM recurring_obligations WHERE id = :id") suspend fun deleteObligationById(id: Long)
 
     @Query("SELECT * FROM obligation_occurrences ORDER BY dueDate ASC")
     fun occurrencesFlow(): Flow<List<OccurrenceEntity>>
@@ -282,11 +315,30 @@ interface ZadDao {
     @Update
     suspend fun updatePlan(plan: PlanEntity)
 
+    @Query("SELECT * FROM financial_plans WHERE id = :id")
+    suspend fun planById(id: Long): PlanEntity?
+
+    @Query("UPDATE financial_plans SET status = :status WHERE id = :id")
+    suspend fun updatePlanStatus(id: Long, status: String)
+
+    @Query("UPDATE transactions SET planId = NULL WHERE planId = :planId")
+    suspend fun detachPlanTransactions(planId: Long)
+
+    @Query("DELETE FROM plan_allocation_history WHERE planId = :planId")
+    suspend fun deletePlanAllocations(planId: Long)
+
+    @Query("DELETE FROM financial_plans WHERE id = :id")
+    suspend fun deletePlanById(id: Long): Int
+
     @Query("SELECT * FROM financial_plans ORDER BY createdAt DESC")
     fun plansFlow(): Flow<List<PlanEntity>>
 
     @Insert
     suspend fun insertAllocation(allocation: AllocationEntity): Long
+
+    @Query("SELECT * FROM plan_allocation_history WHERE id = :id") suspend fun allocationById(id: Long): AllocationEntity?
+    @Update suspend fun updateAllocation(allocation: AllocationEntity)
+    @Query("DELETE FROM plan_allocation_history WHERE id = :id") suspend fun deleteAllocationById(id: Long)
 
     @Query("SELECT * FROM plan_allocation_history ORDER BY createdAt DESC")
     fun allocationsFlow(): Flow<List<AllocationEntity>>
@@ -299,6 +351,16 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE debts ADD COLUMN cashTransactionId INTEGER")
+        db.execSQL("ALTER TABLE debts ADD COLUMN cashLinkKnown INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE debt_payments ADD COLUMN cashTransactionId INTEGER")
+        db.execSQL("ALTER TABLE debt_payments ADD COLUMN cashLinkKnown INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE debt_payments ADD COLUMN expression TEXT")
+    }
+}
+
 @Database(
     entities = [
         AccountEntity::class, TransactionEntity::class, DebtEntity::class,
@@ -306,7 +368,7 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         ObligationEntity::class, OccurrenceEntity::class,
         PlanEntity::class, AllocationEntity::class, BudgetEntity::class, CategoryEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class ZadDatabase : RoomDatabase() {
@@ -323,7 +385,7 @@ abstract class ZadDatabase : RoomDatabase() {
                     context.applicationContext,
                     ZadDatabase::class.java,
                     "zad.db"
-                ).addMigrations(MIGRATION_1_2).build().also { db ->
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { db ->
                     ZadBackground.observe(context.applicationContext, db)
                     instance = db
                 }
@@ -420,6 +482,10 @@ fun planSpent(planId: Long, transactions: List<TransactionEntity>): Long {
 class ZadPrefs(context: Context) {
 
     private val prefs = context.getSharedPreferences("zad_prefs", Context.MODE_PRIVATE)
+
+    var seenReleaseVersionCode: Long
+        get() = prefs.getLong("seen_release_version_code", 0L)
+        set(value) = prefs.edit().putLong("seen_release_version_code", value).apply()
 
     var userName: String
         get() = prefs.getString("user_name", "") ?: ""

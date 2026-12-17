@@ -376,6 +376,8 @@ fun SettingsTab(vm: MainViewModel) {
             }
         }
 
+        SettingsGroup("أنواع الحسابات", "إدارة أسماء الأنواع المخصصة") { AccountTypeManagement(vm) }
+
         SettingsGroup("أزرار الودجت", "احفظ مبالغ الأزرار السريعة والحساب اللي بتصرف منه") {
             WidgetPresetSettings(accountsList)
         }
@@ -415,14 +417,7 @@ fun SettingsTab(vm: MainViewModel) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("فئات مخصصة", fontWeight = FontWeight.SemiBold)
                 if (customCategories.isNotEmpty()) {
-                    customCategories.forEach { category ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(category.icon + " " + category.name, modifier = Modifier.weight(1f), fontSize = 14.sp)
-                            TextButton(onClick = { vm.removeCategory(category.name) }) {
-                                Text("إزالة", fontSize = 12.sp)
-                            }
-                        }
-                    }
+                    customCategories.forEach { category -> CategoryManagementRow(vm, category) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
@@ -572,13 +567,15 @@ fun SettingsTab(vm: MainViewModel) {
 
         }
 
+        OutlinedButton(onClick = vm::showWhatsNew, modifier = Modifier.fillMaxWidth()) { Text("الجديد في زاد") }
+
         SettingsGroup("تنظيم أموالك", "المرتب المتوقع والملاحظات") {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("المرتب الشهري المتوقع", fontWeight = FontWeight.SemiBold)
                 OutlinedTextField(
                     value = salaryDraft,
                     onValueChange = { salaryDraft = it },
-                    singleLine = true,
+                    singleLine = true, visualTransformation = arabicNumberField,
                     placeholder = { Text("مثال: 2500") },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -872,7 +869,7 @@ private fun WidgetPresetSettings(accounts: List<AccountEntity>) {
         AccountChips(liquid, accountId) { accountId = it }
         WidgetPreset.entries.forEach { preset ->
             OutlinedTextField(drafts[preset].orEmpty(), { drafts[preset] = it.take(24) },
-                label = { Text("${preset.label} بالجنيه") }, singleLine = true,
+                label = { Text("${preset.label} بالجنيه") }, singleLine = true, visualTransformation = arabicNumberField,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
         }
         TextButton(onClick = {

@@ -43,7 +43,7 @@ fun generateMonthlyReport(
 
     var y = 70f
     canvas.drawText("زاد — التقرير الشهري", 470f, y, titlePaint); y += 20f
-    canvas.drawText("${month.monthValue}/${month.year}", 470f, y, textPaint); y += 40f
+    canvas.drawText(arabicDigits("${month.monthValue}/${month.year}"), 470f, y, textPaint); y += 40f
 
     canvas.drawText("الملخص", 500f, y, headerPaint); y += 24f
     canvas.drawText("الدخل: ${formatMoney(income)}", 470f, y, textPaint); y += 20f

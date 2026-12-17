@@ -63,7 +63,7 @@ fun categoryEmoji(category: String): String = when (category) {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun CategoryChips(selected: String, categories: List<String>, onSelect: (String) -> Unit) {
+fun CategoryChips(selected: String, categories: List<String>, onSelect: (String) -> Unit, icon: (String) -> String = ::categoryEmoji) {
     // Content-sized chips in a flow: Arabic labels never get squeezed into
     // letter-by-letter wrapping.
     androidx.compose.foundation.layout.FlowRow(
@@ -75,7 +75,7 @@ fun CategoryChips(selected: String, categories: List<String>, onSelect: (String)
             androidx.compose.material3.FilterChip(
                 selected = selected == category,
                 onClick = { onSelect(category) },
-                label = { Text(categoryEmoji(category) + " " + category, fontSize = 13.sp, maxLines = 1) },
+                label = { Text(icon(category) + " " + category, fontSize = 13.sp, maxLines = 1) },
             )
         }
     }
@@ -400,18 +400,25 @@ fun ThemePicker(selected: String, isDark: Boolean, onSelect: (String, Boolean) -
     }
 }
 
+internal val arabicNumberField = androidx.compose.ui.text.input.VisualTransformation { text ->
+    androidx.compose.ui.text.input.TransformedText(androidx.compose.ui.text.AnnotatedString(arabicDigits(text.text)),
+        androidx.compose.ui.text.input.OffsetMapping.Identity)
+}
+
 /** Amount field with a live result preview, error display and a mini keypad. */
 @Composable
 fun CalculatorAmountInput(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
+    showKeypad: Boolean = true,
 ) {
     Column {
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
             label = { Text(label) },
+            visualTransformation = arabicNumberField,
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -430,12 +437,14 @@ fun CalculatorAmountInput(
                 Text(preview.error ?: "", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
             }
         }
-        Spacer(Modifier.height(8.dp))
-        MiniKeypad(
-            onKey = { onValueChange(value + it) },
-            onBackspace = { if (value.isNotEmpty()) onValueChange(value.dropLast(1)) },
-            onClear = { onValueChange("") }
-        )
+        if (showKeypad) {
+            Spacer(Modifier.height(8.dp))
+            MiniKeypad(
+                onKey = { onValueChange(value + it) },
+                onBackspace = { if (value.isNotEmpty()) onValueChange(value.dropLast(1)) },
+                onClear = { onValueChange("") }
+            )
+        }
     }
 }
 

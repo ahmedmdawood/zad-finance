@@ -271,11 +271,18 @@ fun ZadAppContent(vm: MainViewModel) {
 fun MainScaffold(vm: MainViewModel) {
     val tab by vm.tab.collectAsState()
     val overlay by vm.overlay.collectAsState()
+    val whatsNew by vm.whatsNew.collectAsState()
+    LaunchedEffect(vm) { vm.maybeShowWhatsNew() }
+    whatsNew?.let { WhatsNewDialog(it, vm::acknowledgeWhatsNew) }
 
     androidx.activity.compose.BackHandler(
         enabled = overlay != Overlay.None || tab != ZadTab.HOME,
     ) {
-        if (overlay != Overlay.None) vm.closeOverlay() else vm.setTab(ZadTab.HOME)
+        when (val current = overlay) {
+            is Overlay.EditPlan -> vm.openOverlay(Overlay.PlanDetail(current.planId))
+            Overlay.None -> vm.setTab(ZadTab.HOME)
+            else -> vm.closeOverlay()
+        }
     }
 
     val activity = androidx.compose.ui.platform.LocalContext.current as? MainActivity
@@ -348,11 +355,15 @@ fun MainScaffold(vm: MainViewModel) {
             is Overlay.CardPayment -> CardPaymentScreen(vm, current.accountId)
             is Overlay.AddAccount -> AddAccountScreen(vm, current.editId)
             Overlay.AddDebt -> AddDebtScreen(vm)
-            is Overlay.PayDebt -> PayDebtScreen(vm, current.debtId)
+            is Overlay.EditDebt -> AddDebtScreen(vm, current.debtId)
+            is Overlay.DebtDetail -> DebtDetailScreen(vm, current.debtId)
+            is Overlay.PayDebt -> PayDebtScreen(vm, current.debtId, current.paymentId)
             Overlay.AddObligation -> AddObligationScreen(vm)
-            is Overlay.ObligationDetail -> ObligationsTab(vm)
-            is Overlay.PayOccurrence -> PayOccurrenceScreen(vm, current.occurrenceId)
+            is Overlay.EditObligation -> AddObligationScreen(vm, current.obligationId)
+            is Overlay.ObligationDetail -> ObligationHistoryScreen(vm, current.obligationId)
+            is Overlay.PayOccurrence -> PayOccurrenceScreen(vm, current.occurrenceId, current.edit)
             Overlay.AddPlan -> AddPlanScreen(vm)
+            is Overlay.EditPlan -> AddPlanScreen(vm, current.planId)
             is Overlay.PlanDetail -> PlanDetailScreen(vm, current.planId)
             Overlay.About -> AboutScreen(vm)
             Overlay.Charts -> ChartsScreen(vm)

@@ -45,10 +45,6 @@ internal fun expenseCountText(rows: List<TransactionEntity>): String {
     return "النهارده: عدد المصاريف ${arabicDigits(expenses.size.toString())}، الإجمالي $money. ناقص حاجة؟"
 }
 
-internal fun arabicDigits(text: String) = text.map { char ->
-    if (char in '0'..'9') '٠' + (char - '0') else if (char == '.') '٫' else char
-}.joinToString("")
-
 internal object ExpenseReminders {
     const val ACTION = "com.ahmed.zad.DAILY_REMINDER" // Also handles alarms carried over from 2.0.2.
     const val EVENING = "com.ahmed.zad.EVENING_COUNT"

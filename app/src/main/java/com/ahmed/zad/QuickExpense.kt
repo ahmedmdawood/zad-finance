@@ -244,7 +244,7 @@ private fun QuickAmountDialog(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (accounts.isEmpty()) Text("ضيف حساب في زاد الأول علشان تسجّل مصروف.") else {
                     OutlinedTextField(amount, { amount = it.take(24) }, label = { Text("المبلغ بالجنيه") },
-                        enabled = !busy, singleLine = true,
+                        enabled = !busy, singleLine = true, visualTransformation = arabicNumberField,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth().focusRequester(focus))
                     if (accounts.size > 1) {

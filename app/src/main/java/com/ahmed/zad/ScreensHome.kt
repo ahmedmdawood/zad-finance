@@ -70,7 +70,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.sp
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -475,7 +474,7 @@ fun TransactionRow(vm: MainViewModel, tx: TransactionEntity, accounts: List<Acco
                 )
                 if (!hidden && tx.amountExpression != null && tx.amountExpression != tx.amountPiasters.toString()) {
                     Text(
-                        tx.amountExpression,
+                        arabicDigits(tx.amountExpression),
                         fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -487,7 +486,7 @@ fun TransactionRow(vm: MainViewModel, tx: TransactionEntity, accounts: List<Acco
                     color = color, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
                 )
                 Text(
-                    SimpleDateFormat("d/M/yyyy", Locale("ar")).format(Date(tx.createdAt)),
+                    formatLedgerDate(tx.createdAt),
                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -497,7 +496,7 @@ fun TransactionRow(vm: MainViewModel, tx: TransactionEntity, accounts: List<Acco
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("حذف العملية؟") },
-            text = { Text("هيتم حذف العملية وتحديث الأرصدة المرتبطة بيها.") },
+            text = { Text("الحركة هتتنقل للسلة والأرصدة هتتحدث. لو هي دفعة مرتبطة بدين أو التزام، تسجيل الدفعة هيتلغى كمان.") },
             confirmButton = {
                 PressScaleButton(onClick = { vm.deleteTransaction(tx.id); confirmDelete = false }) { Text("حذف") }
             },
@@ -796,7 +795,7 @@ fun FullLogScreen(vm: MainViewModel) {
     val shown = transactions.filter { tx ->
         if (tx.hidden && !logUnlocked) query.isBlank()
         else query.isBlank() || tx.note.contains(query, true) || tx.category.contains(query, true) ||
-            formatMoney(tx.amountPiasters).contains(query) || accounts.any { it.id == tx.accountId && it.name.contains(query, true) }
+            containsMoney(tx.amountPiasters, query) || accounts.any { it.id == tx.accountId && it.name.contains(query, true) }
     }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -834,7 +833,7 @@ fun FullLogScreen(vm: MainViewModel) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("حذف العملية؟") },
-            text = { Text("هتتنقل لسلة المحذوفات، والأرصدة المرتبطة بيها هتتحدث. تقدر ترجعها من السلة.") },
+            text = { Text("هتتنقل للسلة، والأرصدة هتتحدث. لو هي دفعة مرتبطة بدين أو التزام، تسجيل الدفع هيتلغى كمان. الاسترجاع من السلة بيرجع حركة الحساب بس.") },
             confirmButton = { TextButton(onClick = { vm.deleteTransaction(tx.id); deleting = null }) { Text("حذف") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("إلغاء") } },
         )

@@ -27,12 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 private fun dayLabel(epoch: Long): String =
-    SimpleDateFormat("d/M/yyyy", Locale("ar")).format(Date(epoch))
+    formatLedgerDate(epoch)
 
 private fun startOfToday(): Long {
     val now = System.currentTimeMillis()
@@ -47,7 +46,7 @@ fun ObligationsTab(vm: MainViewModel) {
 
     LaunchedEffect(obligations.size) { vm.ensureOccurrences() }
 
-    val upcoming = occurrences.filter { it.status == "PENDING" }.sortedBy { it.dueDate }
+    val upcoming = occurrences.filter { row -> row.status == "PENDING" && obligations.any { it.id == row.obligationId && it.active } }.sortedBy { it.dueDate }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -66,6 +65,12 @@ fun ObligationsTab(vm: MainViewModel) {
                     "سجّل التزاماتك المتكررة: إيجار، اشتراكات، أقساط. هنفتكرك بكل استحقاق.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
                 )
+            }
+        }
+        if (obligations.isNotEmpty()) item { Text("إدارة الالتزامات", fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
+        items(obligations, key = { "obligation-${it.id}" }) { obligation ->
+            OutlinedButton(onClick = { vm.openOverlay(Overlay.ObligationDetail(obligation.id)) }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (obligation.active) obligation.title else "${obligation.title} (متوقف)")
             }
         }
         items(upcoming.take(20), key = { it.id }) { occurrence ->
@@ -166,6 +171,8 @@ fun PlansTab(vm: MainViewModel) {
                             )
                         }
                     }
+                    Text("تاريخ الخطة: ${formatLedgerDate(plan.createdAt)}", fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                     if (overBudget) {
                         Text(

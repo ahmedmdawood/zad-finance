@@ -195,7 +195,7 @@ fun CalendarScreen(vm: MainViewModel) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                "${monthName(month.monthValue)} ${month.year}",
+                "${monthName(month.monthValue)} ${arabicDigits(month.year.toString())}",
                 fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
             )
             Row(Modifier.fillMaxWidth()) {
@@ -233,7 +233,7 @@ fun CalendarScreen(vm: MainViewModel) {
                             contentAlignment = Alignment.Center,
                         ) {
                             if (day > 0) {
-                                Text(day.toString(), fontSize = 12.sp)
+                                Text(arabicDigits(day.toString()), fontSize = 12.sp)
                             }
                         }
                     }
