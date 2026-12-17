@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="244dp" android:minHeight="46dp" android:minResizeWidth="244dp" android:minResizeHeight="46dp"
+    android:targetCellWidth="4" android:targetCellHeight="1"
+    android:updatePeriodMillis="1800000" android:description="@string/widget_desc_compare"
+    android:initialLayout="@layout/widget_compare" android:previewLayout="@layout/widget_compare"
+    android:resizeMode="horizontal" android:widgetCategory="home_screen" />

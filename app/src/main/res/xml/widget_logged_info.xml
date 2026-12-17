@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="100dp" android:minHeight="38dp" android:minResizeWidth="100dp" android:minResizeHeight="38dp"
+    android:targetCellWidth="2" android:targetCellHeight="1"
+    android:updatePeriodMillis="1800000" android:description="@string/widget_desc_logged"
+    android:initialLayout="@layout/widget_logged" android:previewLayout="@layout/widget_logged"
+    android:resizeMode="horizontal" android:widgetCategory="home_screen" />
