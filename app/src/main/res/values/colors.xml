@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#1C1410</color>
+    <color name="ic_launcher_gradient_start">#5C3A92</color>
+    <color name="ic_launcher_gradient_end">#130E1E</color>
+    <color name="ic_launcher_wallet">#BFA0E8</color>
 </resources>
