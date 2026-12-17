@@ -1,4 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">زاد</string>
+    <string name="widget_add">تسجيل مصروف</string>
+    <string name="widget_coffee">قهوة</string>
+    <string name="widget_transit">مواصلات</string>
+    <string name="widget_food">أكل</string>
+    <string name="widget_delete_digit">امسح آخر رقم</string>
+    <string name="widget_custom">مخصص</string>
+    <string name="widget_month">مصاريف الشهر</string>
+    <string name="widget_set_budget">حدد ميزانية</string>
+    <string name="widget_no_rows">مفيش حركات مسجلة</string>
+    <string name="widget_category_action">أخرى · فئة</string>
+    <string name="widget_name_today">مصاريف اليوم</string>
+    <string name="widget_desc_today">مجموع مصاريف النهارده وتسجيل بضغطة.</string>
+    <string name="widget_name_balance">آخر الحركات</string>
+    <string name="widget_desc_balance">آخر ٤ حركات بمبالغها. اضغط على حركة لتعديلها.</string>
+    <string name="widget_name_shortcuts">تسجيل بضغطة</string>
+    <string name="widget_desc_shortcuts">قهوة، مواصلات، أكل ومبلغ مخصص. ظبّط المبالغ من الإعدادات.</string>
+    <string name="widget_name_budget">ميزانية الشهر</string>
+    <string name="widget_desc_budget">المبلغ المتبقي من الميزانية وشريط الصرف.</string>
+    <string name="widget_name_categories">توزيع الفئات</string>
+    <string name="widget_desc_categories">أكبر ٣ فئات من مصاريف الشهر ونسبة كل فئة.</string>
+    <string name="widget_name_total_balance">الرصيد الكلي</string>
+    <string name="widget_desc_total_balance">مجموع أرصدة الحسابات غير الائتمانية.</string>
+    <string name="widget_name_logged">هل سجّلت؟</string>
+    <string name="widget_desc_logged">عدد مصاريف النهارده وزر تسجيل مصروف.</string>
+    <string name="widget_name_dashboard">لوحة زاد</string>
+    <string name="widget_desc_dashboard">ملخص اليوم والشهر، الحركات، أزرار سريعة وميزانية الشهر.</string>
+    <string name="widget_name_keypad">لوحة تسجيل مصروف</string>
+    <string name="widget_desc_keypad">أرقام وفئة وحفظ من الودجت نفسه.</string>
+    <string name="widget_name_calendar">تقويم المصاريف</string>
+    <string name="widget_desc_calendar">أيام الشهر، مع علامة ولون للأيام اللي فيها صرف.</string>
+    <string name="widget_name_goals">أهداف الادخار</string>
+    <string name="widget_desc_goals">تقدم أول هدفين من خطط الادخار النشطة.</string>
+    <string name="widget_name_compare">مقارنة الشهر</string>
+    <string name="widget_desc_compare">إجمالي الشهر الحالي والشهر اللي فات ونسبة الفرق.</string>
 </resources>
