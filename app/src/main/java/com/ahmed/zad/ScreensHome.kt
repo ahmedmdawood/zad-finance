@@ -792,10 +792,15 @@ fun FullLogScreen(vm: MainViewModel) {
     var passwordAgain by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<TransactionEntity?>(null) }
-    val shown = transactions.filter { tx ->
-        if (tx.hidden && !logUnlocked) query.isBlank()
-        else query.isBlank() || tx.note.contains(query, true) || tx.category.contains(query, true) ||
-            containsMoney(tx.amountPiasters, query) || accounts.any { it.id == tx.accountId && it.name.contains(query, true) }
+    val shown = remember(transactions, accounts, query, logUnlocked) {
+        if (query.isBlank()) transactions else {
+            val amountMatches = moneySearchMatcher(query)
+            val matchingAccounts = accounts.filter { it.name.contains(query, true) }.mapTo(hashSetOf()) { it.id }
+            transactions.filter { tx ->
+                (!tx.hidden || logUnlocked) && (tx.note.contains(query, true) || tx.category.contains(query, true) ||
+                    tx.accountId in matchingAccounts || amountMatches(tx.amountPiasters))
+            }
+        }
     }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {

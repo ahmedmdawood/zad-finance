@@ -40,7 +40,7 @@ fun exportMonthCsv(
     for (tx in monthTx) {
         val account = accounts.firstOrNull { it.id == tx.accountId }?.name ?: ""
         val toAccount = tx.toAccountId?.let { id -> accounts.firstOrNull { it.id == id }?.name } ?: ""
-        val pounds = (tx.amountPiasters / 100.0).toString()
+        val pounds = java.math.BigDecimal.valueOf(tx.amountPiasters, 2).toPlainString()
         fun esc(value: String): String {
             // Neutralise spreadsheet formulas: after any leading whitespace, a first character of
             // = + - @ tab CR LF gets a quote prefix. Plain numbers (optionally signed) are left alone.

@@ -41,6 +41,15 @@ private fun sumExpenses(rows: Iterable<TransactionEntity>) = rows.fold(currencyZ
 private fun ratio(part: BigInteger, total: BigInteger): Int = if (total.signum() <= 0) 0 else
     ((part * BigInteger.valueOf(100)) / total).coerceIn(currencyZero, BigInteger.valueOf(100)).toInt()
 
+/** Very large amounts cannot fit in two launcher cells even at the smallest readable size. */
+internal fun compactWidgetAmount(full: String): String {
+    val number = latinDigits(full).removeSuffix(" ج.م").toBigDecimalOrNull() ?: return full
+    val magnitude = number.abs().precision() - number.scale() - 1
+    if (magnitude < 10) return full
+    val mantissa = number.movePointLeft(magnitude).setScale(1, java.math.RoundingMode.DOWN).toPlainString()
+    return "≈${arabicDigits(mantissa)}×١٠^${arabicDigits(magnitude.toString())}"
+}
+
 internal fun widgetSnapshot(
     accounts: List<AccountEntity>, transactions: List<TransactionEntity>, budgets: List<BudgetEntity>, hidden: Boolean,
     now: ZonedDateTime = ZonedDateTime.now(), plans: List<PlanEntity> = emptyList(),
@@ -82,7 +91,8 @@ internal fun widgetSnapshot(
                 "DEBT_COLLECTED", "DEBT_REPAID" -> "سداد دين"
                 else -> "حركة"
             }
-            WidgetActivity(row.id, "$kind · ${arabicDigits(formatMoney(row.amountPiasters))}")
+            val amount = formatMoney(row.amountPiasters)
+            WidgetActivity(row.id, if (kind.length > 18) "$amount · $kind" else "$kind · $amount")
         }
     val goals = plans.filter { it.status == "ACTIVE" && it.targetPiasters > 0L }
         .sortedBy { it.createdAt }.take(2).map { plan ->
@@ -217,7 +227,8 @@ class BalanceWidgetProvider : ZadWidgetProvider() {
                             ZadWidget.BALANCE -> snapshot.balance
                             else -> if (masked) MASKED_MONEY else "${arabicDigits(snapshot.todayCount.toString())} مصاريف"
                         }
-                        setTextViewText(R.id.widget_amount, amount)
+                        setTextViewText(R.id.widget_amount, compactWidgetAmount(amount))
+                        setContentDescription(R.id.widget_amount, amount)
                         setTextColor(R.id.widget_amount, onSurface)
                         if (variant != ZadWidget.BALANCE) {
                             setOnClickPendingIntent(R.id.widget_root, quick)
@@ -243,7 +254,7 @@ class BalanceWidgetProvider : ZadWidgetProvider() {
                     ZadWidget.CATEGORIES -> categoryIds.forEachIndexed { index, id ->
                         val category = snapshot.categories.getOrNull(index)
                         setViewVisibility(id, if (category == null && index > 0) View.GONE else View.VISIBLE)
-                        setTextViewText(id, category?.let { "${it.name} · ${arabicDigits(it.percent.toString())}٪" }
+                        setTextViewText(id, category?.let { "${arabicDigits(it.percent.toString())}٪ · ${it.name}" }
                             ?: if (masked) "الفئات مخفية" else "مفيش مصاريف الشهر ده")
                         setTextColor(id, onSurface)
                         val bar = categoryBars[index]
@@ -269,7 +280,7 @@ class BalanceWidgetProvider : ZadWidgetProvider() {
                         .forEachIndexed { index, (label, bar) ->
                             val goal = snapshot.goals.getOrNull(index)
                             setViewVisibility(label, if (goal == null && index > 0) View.GONE else View.VISIBLE)
-                            setTextViewText(label, goal?.let { "${it.name} · ${arabicDigits(it.percent.toString())}٪" }
+                            setTextViewText(label, goal?.let { "${arabicDigits(it.percent.toString())}٪ · ${it.name}" }
                                 ?: if (masked) "الأهداف مخفية" else "مفيش أهداف ادخار نشطة")
                             setTextColor(label, onSurface)
                             setViewVisibility(bar, if (goal == null) View.GONE else View.VISIBLE)

@@ -31,5 +31,19 @@ internal fun formatLedgerDate(date: LocalDate): String = arabicDigits(
 internal fun formatLedgerDate(epoch: Long, zone: ZoneId = ZoneId.systemDefault()): String =
     formatLedgerDate(Instant.ofEpochMilli(epoch).atZone(zone).toLocalDate())
 
-internal fun containsMoney(piasters: Long, query: String): Boolean =
-    latinDigits(formatMoney(piasters)).contains(latinDigits(query).trim())
+/** Build once per search; a word missing from any currency amount cannot match an amount. */
+internal fun moneySearchMatcher(query: String): (Long) -> Boolean {
+    val normalized = latinDigits(query).trim()
+    val possible = "0123456789-. ج.م"
+    if (normalized.any { it !in possible }) return { false }
+    return { amount -> latinDigits(formatMoney(amount)).contains(normalized) }
+}
+
+internal fun containsMoney(piasters: Long, query: String): Boolean = moneySearchMatcher(query)(piasters)
+
+internal fun projectedSpend(amountPiasters: Long, daysInMonth: Int, activeDays: Int): Long? {
+    require(activeDays > 0 && daysInMonth > 0)
+    val projection = java.math.BigInteger.valueOf(amountPiasters).multiply(java.math.BigInteger.valueOf(daysInMonth.toLong()))
+        .divide(java.math.BigInteger.valueOf(activeDays.toLong()))
+    return runCatching { projection.longValueExact() }.getOrNull()
+}

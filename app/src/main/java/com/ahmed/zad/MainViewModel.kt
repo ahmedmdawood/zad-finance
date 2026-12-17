@@ -94,10 +94,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val filteredTransactions: StateFlow<List<TransactionEntity>> =
         combine(transactions, _searchQuery) { list, query ->
             if (query.isBlank()) list
-            else list.filter { t ->
-                t.note.contains(query, ignoreCase = true) ||
-                    t.category.contains(query, ignoreCase = true) ||
-                    containsMoney(t.amountPiasters, query)
+            else {
+                val amountMatches = moneySearchMatcher(query)
+                list.filter { t -> t.note.contains(query, ignoreCase = true) ||
+                    t.category.contains(query, ignoreCase = true) || amountMatches(t.amountPiasters) }
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -127,7 +127,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         monthSpendPiasters.map { spent ->
             val day = dayOfMonth()
             if (spent <= 0 || day < 5) null
-            else spent * daysInCurrentMonth() / day
+            else projectedSpend(spent, daysInCurrentMonth(), day)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /** Days this week with expenses at or under the implied daily budget; null when no budgets. */

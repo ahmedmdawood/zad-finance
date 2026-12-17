@@ -18,6 +18,10 @@ import androidx.compose.ui.window.DialogProperties
 data class ZadReleaseNotes(val code: Long, val version: String, val items: List<String>)
 
 internal val zadReleaseNotes = listOf(
+    ZadReleaseNotes(19, "٢٫٠٫٧", listOf(
+        "المبالغ الكبيرة بتظهر أوضح في الودجتس، وترتيب الاسم والمبلغ اتصحّح.",
+        "اتصلح حساب توقع مصاريف آخر الشهر ودقة المبالغ في تصدير CSV.",
+    )),
     ZadReleaseNotes(18, "٢٫٠٫٦", listOf(
         "عدّل خططك وتخصيصاتها أو احذفها، من غير حذف المصاريف المسجلة.",
         "صحّح الديون ودفعاتها والالتزامات ودفعها من شاشاتها، وارجع عن تخطي أي استحقاق.",
