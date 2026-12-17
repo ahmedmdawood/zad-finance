@@ -10,6 +10,9 @@
         <TextView android:id="@+id/widget_budget_amount" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="@string/widget_set_budget"
             android:textSize="17sp" android:textColor="#231B0E" android:textStyle="bold" android:layout_marginTop="8dp" android:layout_marginBottom="7dp" />
+        <TextView android:id="@+id/widget_daily_amount" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:textSize="11sp"
+            android:textColor="#6E6142" android:layout_marginBottom="5dp" />
         <ProgressBar android:id="@+id/widget_budget_progress" style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent" android:layout_height="4dp" android:max="100" android:progress="0"
             android:progressTint="#B98A2F" android:progressBackgroundTint="#DED6C6" />
