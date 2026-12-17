@@ -10,7 +10,8 @@
             android:textSize="11sp" android:textColor="#6E6142"   />
         <TextView android:id="@+id/widget_amount" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="…"
-            android:textSize="14sp" android:textColor="#231B0E" android:textStyle="bold"  />
+            android:textSize="14sp" android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="14sp" android:autoSizeStepGranularity="1sp" android:textColor="#231B0E" android:textStyle="bold"  />
     </LinearLayout>
     </LinearLayout>
 </FrameLayout>
