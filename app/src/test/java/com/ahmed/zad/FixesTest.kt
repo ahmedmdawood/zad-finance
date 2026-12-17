@@ -14,9 +14,18 @@ class FixesTest {
     }
 
     @Test fun formatMoneyHandlesLongMinValue() {
-        assertEquals("-92233720368547758.08 ج.م", formatMoney(Long.MIN_VALUE))
-        assertEquals("1.05 ج.م", formatMoney(105))
-        assertEquals("-0.50 ج.م", formatMoney(-50))
+        assertEquals("-٩٢٢٣٣٧٢٠٣٦٨٥٤٧٧٥٨٫٠٨ ج.م", formatMoney(Long.MIN_VALUE))
+        assertEquals("١٫٠٥ ج.م", formatMoney(105))
+        assertEquals("-٠٫٥٠ ج.م", formatMoney(-50))
+    }
+
+    @Test fun arabicMoneyAndGregorianDatesKeepNumbersAndInputStable() {
+        assertEquals("٢٩/٠٢/٢٠٢٨", formatLedgerDate(java.time.LocalDate.of(2028, 2, 29)))
+        assertTrue(containsMoney(12345, "123.45"))
+        assertTrue(containsMoney(12345, "١٢٣٫٤٥"))
+        assertEquals(123450L, evaluateToPiasters("١٬٢٣٤٫٥٠").first)
+        assertEquals(123450L, evaluateToPiasters("۱۲۳۴٫۵۰").first)
+        assertEquals(123450L, evaluateToPiasters("1,234.50").first)
     }
 
     @Test fun smsAmountIgnoresDatesAndBalance() {
