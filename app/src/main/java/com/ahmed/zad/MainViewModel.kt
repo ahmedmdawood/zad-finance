@@ -361,6 +361,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setDarkOverride(value: Int) {
         prefs.darkOverride = value
         _darkOverride.value = value
+        BalanceWidgetProvider.refresh(getApplication())
     }
 
     private val _privacyHidden = MutableStateFlow(prefs.privacyHidden)
@@ -400,6 +401,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setAppLockEnabled(enabled: Boolean) {
         prefs.appLockEnabled = enabled
         _appLockEnabled.value = enabled
+        ExpenseReminders.sync(getApplication(), replaceAlarm = true)
+        BalanceWidgetProvider.refresh(getApplication())
         if (enabled) _appUnlocked.value = true // enabling from inside counts as unlocked
     }
 
@@ -434,16 +437,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _dailyReminderEnabled = MutableStateFlow(prefs.dailyReminderEnabled)
     val dailyReminderEnabled: StateFlow<Boolean> = _dailyReminderEnabled
 
-    private val _dailyReminderMinutes = MutableStateFlow(prefs.dailyReminderMinutes)
-    val dailyReminderMinutes: StateFlow<Int> = _dailyReminderMinutes
+    private val _reminderIntervalHours = MutableStateFlow(prefs.reminderIntervalHours)
+    val reminderIntervalHours: StateFlow<Int> = _reminderIntervalHours
 
-    fun setDailyReminder(enabled: Boolean, minutes: Int) {
+    fun setExpenseReminder(enabled: Boolean, intervalHours: Int) {
+        if (intervalHours !in ReminderTiming.hours) return
+        prefs.reminderIntervalHours = intervalHours
         prefs.dailyReminderEnabled = enabled
-        prefs.dailyReminderMinutes = minutes
         _dailyReminderEnabled.value = enabled
-        _dailyReminderMinutes.value = minutes
-        if (enabled) ZadNotifications.scheduleDailyReminder(getApplication(), minutes / 60, minutes % 60)
-        else ZadNotifications.cancelDailyReminder(getApplication())
+        _reminderIntervalHours.value = intervalHours
+        ExpenseReminders.sync(getApplication(), replaceAlarm = true)
     }
 
     private val _smsParsingEnabled = MutableStateFlow(prefs.smsParsingEnabled)
@@ -519,6 +522,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _themeId.value = theme
         _darkOverride.value = -1
         prefs.darkOverride = -1
+        BalanceWidgetProvider.refresh(getApplication())
     }
 
     fun setExpectedSalary(expression: String) {
@@ -543,6 +547,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun setHidden(hidden: Boolean) {
         prefs.privacyHidden = hidden
         _privacyHidden.value = hidden
+        ExpenseReminders.sync(getApplication(), replaceAlarm = true)
+        BalanceWidgetProvider.refresh(getApplication())
         if (hidden) _unlocked.value = false
     }
 

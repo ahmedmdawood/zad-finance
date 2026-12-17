@@ -51,6 +51,16 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : FragmentActivity() {
+    internal var quickAddRequested by mutableStateOf(false)
+        private set
+
+    internal var widgetBudgetRequested by mutableStateOf(false)
+    internal var widgetEditId by mutableStateOf<Long?>(null)
+        private set
+
+    internal fun consumeWidgetEdit() { widgetEditId = null }
+
+    internal fun consumeQuickAdd() { quickAddRequested = false }
 
     private val appVm: MainViewModel by viewModels()
 
@@ -117,6 +127,7 @@ class MainActivity : FragmentActivity() {
         }
         enableEdgeToEdge()
         ZadNotifications.createChannels(this)
+        ExpenseReminders.sync(this)
         BalanceWidgetProvider.refresh(this)
         setContent {
             val vm: MainViewModel = viewModel()
@@ -179,7 +190,13 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+        quickAddRequested = savedInstanceState?.getBoolean(QUICK_ADD_STATE) == true
         handleLaunchIntent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(QUICK_ADD_STATE, quickAddRequested)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -188,15 +205,25 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleLaunchIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_WIDGET_BUDGET, false) == true) {
+            intent.removeExtra(EXTRA_WIDGET_BUDGET)
+            widgetBudgetRequested = true
+        }
+        intent?.getLongExtra(EXTRA_WIDGET_EDIT, 0)?.takeIf { it > 0 }?.let {
+            intent.removeExtra(EXTRA_WIDGET_EDIT)
+            widgetEditId = it
+        }
         if (intent?.getBooleanExtra(ZadNotifications.EXTRA_OPEN_ADD_EXPENSE, false) == true) {
-            quickAddRequested.value = true
+            intent.removeExtra(ZadNotifications.EXTRA_OPEN_ADD_EXPENSE)
+            quickAddRequested = true
         }
     }
 
     companion object {
         private const val EXTERNAL_GRACE_MS = 5 * 60_000L
-        val quickAddRequested: androidx.compose.runtime.MutableState<Boolean> =
-            androidx.compose.runtime.mutableStateOf(false)
+        internal const val EXTRA_WIDGET_EDIT = "widget_edit_transaction"
+        internal const val EXTRA_WIDGET_BUDGET = "widget_open_budget"
+        private const val QUICK_ADD_STATE = "quick_add_pending"
     }
 }
 
@@ -251,9 +278,25 @@ fun MainScaffold(vm: MainViewModel) {
         if (overlay != Overlay.None) vm.closeOverlay() else vm.setTab(ZadTab.HOME)
     }
 
-    if (MainActivity.quickAddRequested.value) {
-        MainActivity.quickAddRequested.value = false
-        vm.openOverlay(Overlay.AddTransaction("EXPENSE"))
+    val activity = androidx.compose.ui.platform.LocalContext.current as? MainActivity
+    val budgetRequested = activity?.widgetBudgetRequested == true
+    val editId = activity?.widgetEditId
+    LaunchedEffect(budgetRequested) {
+        if (budgetRequested) { vm.closeOverlay(); vm.setTab(ZadTab.SETTINGS) }
+    }
+    LaunchedEffect(editId) {
+        if (editId != null) {
+            val row = ZadDatabase.get(vm.getApplication()).dao().transactionById(editId)
+            if (row != null && !row.hidden && row.deletedAt == null) vm.openOverlay(Overlay.AddTransaction(row.type, row.id))
+            activity?.consumeWidgetEdit()
+        }
+    }
+    val quickAdd = activity?.quickAddRequested == true
+    LaunchedEffect(quickAdd) {
+        if (quickAdd) {
+            vm.openOverlay(Overlay.AddTransaction("EXPENSE"))
+            activity?.consumeQuickAdd()
+        }
     }
 
     Scaffold(

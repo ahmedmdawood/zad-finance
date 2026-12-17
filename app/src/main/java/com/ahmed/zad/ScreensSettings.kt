@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SettingsTab(vm: MainViewModel) {
     val name by vm.userName.collectAsState()
@@ -92,7 +94,7 @@ fun SettingsTab(vm: MainViewModel) {
     val quickAddEnabled by vm.quickAddEnabled.collectAsState()
     val weeklyDigestEnabled by vm.weeklyDigestEnabled.collectAsState()
     val dailyReminderEnabled by vm.dailyReminderEnabled.collectAsState()
-    val dailyReminderMinutes by vm.dailyReminderMinutes.collectAsState()
+    val reminderIntervalHours by vm.reminderIntervalHours.collectAsState()
     val accountsList by vm.accounts.collectAsState()
     val customCategories by vm.customCategories.collectAsState()
     val trashItems by vm.trash.collectAsState()
@@ -350,28 +352,37 @@ fun SettingsTab(vm: MainViewModel) {
                     })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("تذكير يومي بتسجيل المصاريف", modifier = Modifier.weight(1f), fontSize = 14.sp)
+                    Text("تذكير بتسجيل المصاريف", modifier = Modifier.weight(1f), fontSize = 14.sp)
                     Switch(checked = dailyReminderEnabled, onCheckedChange = {
                         if (it) askNotificationPermission()
-                        vm.setDailyReminder(it, dailyReminderMinutes)
+                        vm.setExpenseReminder(it, reminderIntervalHours)
                     })
                 }
                 if (dailyReminderEnabled) {
-                    Text("وقت التذكير:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(12 * 60 to "١٢ الظهر", 17 * 60 to "٥ مساءً", 20 * 60 to "٨ مساءً", 22 * 60 to "١٠ مساءً").forEach { (minutes, label) ->
+                    Text("التكرار", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(1 to "كل ساعة", 2 to "كل ساعتين", 3 to "كل ٣ ساعات",
+                            6 to "كل ٦ ساعات", 24 to "مرة في اليوم").forEach { (hours, label) ->
                             FilterChip(
-                                selected = dailyReminderMinutes == minutes,
-                                onClick = { vm.setDailyReminder(true, minutes) },
+                                selected = reminderIntervalHours == hours,
+                                onClick = { vm.setExpenseReminder(true, hours) },
                                 label = { Text(label, fontSize = 12.sp) },
                             )
                         }
                     }
+                    Text("فيه مراجعة للمصاريف كل مساء. والتذكير المتكرر بيظهر لو لسه ما سجّلتش حركة. مفيش تذكير من ١١ بالليل لحد ٨ الصبح.",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
 
-        SettingsGroup("ميزانيات الفئات", "حدود شهرية للمصاريف حسب الفئة") {
+        SettingsGroup("أزرار الودجت", "احفظ مبالغ الأزرار السريعة والحساب اللي بتصرف منه") {
+            WidgetPresetSettings(accountsList)
+        }
+
+        val budgetActivity = context as? MainActivity
+        SettingsGroup("ميزانيات الفئات", "حدود شهرية للمصاريف حسب الفئة", budgetActivity?.widgetBudgetRequested == true,
+            onOpenedFromWidget = { budgetActivity?.widgetBudgetRequested = false }) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("حدود المصاريف الشهرية", fontWeight = FontWeight.SemiBold)
                 Text("مثال: حدد للأكل ٢٠٠٠ جنيه في الشهر. زاد يجمع مصاريف الأكل وينبهك لو هتعدي الحد. ده تنبيه بس، مش حساب جديد ولا خصم إضافي، ومش بيمنعك تصرف.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -807,11 +818,17 @@ fun EasterEggDialog(onClose: () -> Unit) {
 
 
 /** One self-contained, accessible accordion row, closed until the user opens it. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun SettingsGroup(title: String, subtitle: String, content: @Composable () -> Unit) {
+private fun SettingsGroup(title: String, subtitle: String, openFromWidget: Boolean = false,
+                          onOpenedFromWidget: () -> Unit = {}, content: @Composable () -> Unit) {
     var expanded by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(false) }
+    val bringIntoView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    androidx.compose.runtime.LaunchedEffect(openFromWidget) {
+        if (openFromWidget) { expanded = true; kotlinx.coroutines.delay(200); bringIntoView.bringIntoView(); onOpenedFromWidget() }
+    }
     Card(
-        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        modifier = Modifier.fillMaxWidth().animateContentSize().bringIntoViewRequester(bringIntoView),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column {
@@ -830,5 +847,51 @@ private fun SettingsGroup(title: String, subtitle: String, content: @Composable 
                 content()
             }
         }
+    }
+}
+
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun WidgetPresetSettings(accounts: List<AccountEntity>) {
+    val context = LocalContext.current
+    val prefs = remember(context) { ZadPrefs(context) }
+    val liquid = accounts.filterNot { it.type == "CREDIT" }
+    var accountId by remember { mutableStateOf(prefs.quickPresetAccountId.takeIf { it > 0 }) }
+    var status by remember { mutableStateOf("") }
+    val drafts = remember {
+        androidx.compose.runtime.mutableStateMapOf<WidgetPreset, String>().apply {
+            WidgetPreset.entries.forEach { preset ->
+                this[preset] = prefs.presetAmount(preset.name).takeIf { it > 0 }
+                    ?.let { java.math.BigDecimal.valueOf(it, 2).toPlainString() }.orEmpty()
+            }
+        }
+    }
+    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("اختار حساب للتسجيل بضغطة. سيب المبلغ فاضي لو عايز الزر يفتح خانة المبلغ بدل الحفظ المباشر.")
+        AccountChips(liquid, accountId) { accountId = it }
+        WidgetPreset.entries.forEach { preset ->
+            OutlinedTextField(drafts[preset].orEmpty(), { drafts[preset] = it.take(24) },
+                label = { Text("${preset.label} بالجنيه") }, singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+        }
+        TextButton(onClick = {
+            val parsed = WidgetPreset.entries.associateWith { preset ->
+                val value = drafts[preset].orEmpty()
+                if (value.isBlank()) 0L else parseQuickAmount(value)
+            }
+            val selected = liquid.firstOrNull { it.id == accountId }
+            when {
+                parsed.values.any { it == null } -> status = "راجع المبالغ، لازم تكون أكبر من صفر."
+                selected == null && parsed.values.any { (it ?: 0L) > 0L } -> status = "اختار الحساب اللي هيتخصم منه."
+                else -> {
+                    prefs.quickPresetAccountId = selected?.id ?: 0L
+                    parsed.forEach { (preset, amount) -> prefs.setPresetAmount(preset.name, amount ?: 0L) }
+                    BalanceWidgetProvider.refresh(context)
+                    status = "اتحفظت أزرار الودجت."
+                }
+            }
+        }) { Text("حفظ أزرار الودجت") }
+        if (status.isNotBlank()) Text(status)
     }
 }

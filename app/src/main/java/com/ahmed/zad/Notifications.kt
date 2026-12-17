@@ -23,7 +23,6 @@ object ZadNotifications {
     const val CHANNEL_QUICK_ADD = "zad_quick_add"
 
     const val ACTION_WEEKLY_DIGEST = "com.ahmed.zad.WEEKLY_DIGEST"
-    const val ACTION_DAILY_REMINDER = "com.ahmed.zad.DAILY_REMINDER"
     const val EXTRA_OPEN_ADD_EXPENSE = "open_add_expense"
 
     private fun manager(context: Context): NotificationManager =
@@ -33,7 +32,7 @@ object ZadNotifications {
         manager(context).createNotificationChannels(
             listOf(
                 NotificationChannel(CHANNEL_DIGEST, "الملخص الأسبوعي", NotificationManager.IMPORTANCE_DEFAULT),
-                NotificationChannel(CHANNEL_REMINDER, "تذكير يومي", NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(CHANNEL_REMINDER, "تذكير بتسجيل المصاريف", NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(CHANNEL_QUICK_ADD, "إضافة سريعة", NotificationManager.IMPORTANCE_LOW),
             )
         )
@@ -47,14 +46,7 @@ object ZadNotifications {
                 return
             }
             if (androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled().not()) return
-        val intent = Intent(context, MainActivity::class.java).apply {
-            action = "com.ahmed.zad.OPEN_QUICK_ADD"
-            putExtra(EXTRA_OPEN_ADD_EXPENSE, true)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pending = PendingIntent.getActivity(
-            context, 10, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val pending = openExpenseIntent(context, 10, "OPEN_QUICK_ADD")
         val notification = NotificationCompat.Builder(context, CHANNEL_QUICK_ADD)
             .setSmallIcon(android.R.drawable.ic_input_add)
             .setContentTitle("زاد")
@@ -67,33 +59,25 @@ object ZadNotifications {
         } catch (e: Exception) { }
     }
 
-    fun scheduleDailyReminder(context: Context, hour: Int, minute: Int) = try {
-        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = PendingIntent.getBroadcast(
-            context, 1,
-            Intent(context, ZadAlarmReceiver::class.java).setAction(ACTION_DAILY_REMINDER),
+    internal fun openExpenseIntent(context: Context, requestCode: Int, source: String, preset: String? = null,
+                          habit: ExpenseHabit? = null, shortcutAmount: Long = 0L, shortcutAccount: Long = 0L): PendingIntent =
+        PendingIntent.getActivity(
+            context, requestCode,
+            Intent(context, QuickExpenseActivity::class.java).apply {
+                action = "com.ahmed.zad.$source"
+                if (preset != null) putExtra("expense_preset", preset)
+                if (shortcutAmount > 0L && shortcutAccount > 0L) {
+                    putExtra("shortcut_amount", shortcutAmount)
+                    putExtra("shortcut_account", shortcutAccount)
+                }
+                if (habit != null) {
+                    putExtra("habit_id", habit.sourceId)
+                    putExtra("habit_date", habit.date.toString())
+                }
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        var next = LocalDate.now().atTime(hour, minute)
-        if (next.isBefore(LocalDateTime.now())) next = next.plusDays(1)
-        alarm.setRepeating(
-            AlarmManager.RTC,
-            next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-            AlarmManager.INTERVAL_DAY,
-            intent,
-        )
-    } catch (e: Exception) { }
-
-    fun cancelDailyReminder(context: Context) {
-        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        alarm.cancel(
-            PendingIntent.getBroadcast(
-                context, 1,
-                Intent(context, ZadAlarmReceiver::class.java).setAction(ACTION_DAILY_REMINDER),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        )
-    }
 
     fun scheduleWeeklyDigest(context: Context) = try {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -155,15 +139,18 @@ class ZadAlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         when (intent.action) {
-            ZadNotifications.ACTION_DAILY_REMINDER -> {
-                val notification = NotificationCompat.Builder(context, ZadNotifications.CHANNEL_REMINDER)
-                    .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                    .setContentTitle("زاد")
-                    .setContentText("متنساش تسجل مصاريف النهاردة")
-                    .setContentIntent(openAppIntent(20, "com.ahmed.zad.OPEN_REMINDER"))
-                    .setAutoCancel(true)
-                    .build()
-                try { manager.notify(200, notification) } catch (e: Exception) { }
+            BalanceWidgetProvider.DAY_CHANGED -> {
+                val pending = goAsync()
+                ZadBackground.launch("widget", pending) { BalanceWidgetProvider.refreshNow(context.applicationContext) }
+            }
+            ExpenseReminders.ACTION, ExpenseReminders.EVENING, ExpenseReminders.HABIT -> {
+                val pending = goAsync()
+                ZadBackground.launch("reminder", pending) { ExpenseReminders.onAlarm(context.applicationContext, intent.action) }
+            }
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
+                val pending = goAsync()
+                ZadBackground.refreshAfterSystemChange(context.applicationContext, pending)
             }
             ZadNotifications.ACTION_WEEKLY_DIGEST -> {
                 val summary = ZadNotifications.weeklySummary(context)

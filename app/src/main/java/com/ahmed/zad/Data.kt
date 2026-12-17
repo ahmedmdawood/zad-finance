@@ -180,6 +180,15 @@ interface ZadDao {
     @Query("SELECT * FROM transactions WHERE deletedAt IS NULL ORDER BY createdAt DESC")
     fun transactionsFlow(): Flow<List<TransactionEntity>>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM transactions WHERE deletedAt IS NULL AND createdAt >= :start AND createdAt < :end)")
+    suspend fun hasTransactionsBetween(start: Long, end: Long): Boolean
+
+    @Query("SELECT * FROM transactions WHERE deletedAt IS NULL AND type IN ('EXPENSE', 'CARD_PURCHASE') AND createdAt >= :start AND createdAt < :end ORDER BY createdAt DESC, id DESC")
+    suspend fun recentCaptureRows(start: Long, end: Long): List<TransactionEntity>
+
+    @Query("SELECT accountId FROM transactions WHERE deletedAt IS NULL AND hidden = 0 AND type = 'EXPENSE' AND accountId IN (:accountIds) ORDER BY createdAt DESC, id DESC LIMIT 1")
+    suspend fun recentExpenseAccount(accountIds: List<Long>): Long?
+
     @Query("SELECT * FROM transactions WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
     fun trashFlow(): Flow<List<TransactionEntity>>
 
@@ -314,7 +323,10 @@ abstract class ZadDatabase : RoomDatabase() {
                     context.applicationContext,
                     ZadDatabase::class.java,
                     "zad.db"
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2).build().also { db ->
+                    ZadBackground.observe(context.applicationContext, db)
+                    instance = db
+                }
             }
 
         fun closeInstance() {
@@ -458,6 +470,28 @@ class ZadPrefs(context: Context) {
     var dailyReminderMinutes: Int
         get() = prefs.getInt("daily_reminder_minutes", 20 * 60)
         set(v) = prefs.edit().putInt("daily_reminder_minutes", v).apply()
+
+    var reminderIntervalHours: Int
+        get() = prefs.getInt("reminder_interval_hours", 24).takeIf { it in ReminderTiming.hours } ?: 24
+        set(v) = prefs.edit().putInt("reminder_interval_hours", v).apply()
+
+    var reminderLastNotificationDate: String?
+        get() = prefs.getString("reminder_last_date", null)
+        set(v) = prefs.edit().putString("reminder_last_date", v).apply()
+
+    var quickPresetAccountId: Long
+        get() = prefs.getLong("quick_preset_account", 0L)
+        set(v) = prefs.edit().putLong("quick_preset_account", v).apply()
+
+    fun presetAmount(key: String): Long = prefs.getLong("quick_preset_$key", 0L)
+
+    fun setPresetAmount(key: String, piasters: Long) {
+        prefs.edit().putLong("quick_preset_$key", piasters).apply()
+    }
+
+    var reminderLastHabitDate: String?
+        get() = prefs.getString("reminder_last_habit", null)
+        set(v) = prefs.edit().putString("reminder_last_habit", v).apply()
 
     var smsParsingEnabled: Boolean
         get() = prefs.getBoolean("sms_parsing", false)
