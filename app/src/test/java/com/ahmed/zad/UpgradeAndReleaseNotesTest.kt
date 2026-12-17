@@ -52,6 +52,8 @@ class UpgradeAndReleaseNotesTest {
     }
 
     @Test fun releaseNotesAutoOnlyAfterUpgradeAndTheDialogHasOneAction() {
+        assertEquals(listOf(19L), newReleaseNotes(19, 18, true).map { it.code })
+        assertEquals(listOf(19L, 18L), newReleaseNotes(19, 17, true).map { it.code })
         assertTrue(newReleaseNotes(18, 0, false).isEmpty())
         assertTrue(newReleaseNotes(18, 18, true).isEmpty())
         assertEquals(listOf(18L), newReleaseNotes(18, 17, true).map { it.code })
