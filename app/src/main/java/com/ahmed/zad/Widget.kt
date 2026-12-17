@@ -306,6 +306,17 @@ class BalanceWidgetProvider : ZadWidgetProvider() {
                     setTextColor(R.id.widget_budget_amount, if (remaining == null && !masked) primary else onSurface)
                     setViewVisibility(R.id.widget_budget_progress, if (remaining == null) View.GONE else View.VISIBLE)
                     setProgressBar(R.id.widget_budget_progress, 100, snapshot.usedPercent, false)
+                    if (variant == ZadWidget.BUDGET) {
+                        val daily = runCatching { dailyBudgetPiasters(snapshot.remaining?.longValueExact(), daysLeftInMonth(java.time.ZonedDateTime.now())) }.getOrNull()
+                        setTextViewText(
+                            R.id.widget_daily_amount,
+                            when {
+                                masked -> MASKED_MONEY
+                                daily == null -> "حدد ميزانية تعرف مصروفك اليومي"
+                                else -> "اليومي: ${widgetMoney(java.math.BigInteger.valueOf(daily))}"
+                            },
+                        )
+                    }
                     setOnClickPendingIntent(R.id.widget_budget_amount, budget)
                     if (variant == ZadWidget.BUDGET) setOnClickPendingIntent(R.id.widget_root, budget)
                 }

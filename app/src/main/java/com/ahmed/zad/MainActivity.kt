@@ -29,6 +29,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -306,7 +310,18 @@ fun MainScaffold(vm: MainViewModel) {
         }
     }
 
+    val undoOffer by vm.undo.collectAsState()
+    val snackbarHost = remember { SnackbarHostState() }
+    LaunchedEffect(undoOffer) {
+        val offer = undoOffer ?: return@LaunchedEffect
+        val result = kotlinx.coroutines.withTimeoutOrNull(5000) {
+            snackbarHost.showSnackbar(offer.label, actionLabel = "رجّع", duration = SnackbarDuration.Indefinite)
+        }
+        if (result == SnackbarResult.ActionPerformed) vm.performUndo() else vm.dismissUndo()
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHost) },
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(
@@ -371,6 +386,8 @@ fun MainScaffold(vm: MainViewModel) {
             Overlay.Trash -> TrashScreen(vm)
             Overlay.FullLog -> FullLogScreen(vm)
             Overlay.Notes -> NotesScreen(vm)
+            is Overlay.MonthClose -> MonthCloseScreen(vm, current.id)
+            Overlay.MonthCloses -> MonthClosesScreen(vm)
             Overlay.None -> AnimatedContent(
                 targetState = tab,
                 transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(180)) },

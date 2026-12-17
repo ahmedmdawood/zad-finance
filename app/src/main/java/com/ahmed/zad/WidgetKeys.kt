@@ -113,7 +113,9 @@ internal object WidgetKeys {
         if (settings.privacyHidden || settings.appLockEnabled) return draft
         val entry = TransactionEntity(type = "EXPENSE", amountPiasters = amount, accountId = selected.id,
             category = categories[draft.category], amountExpression = draft.amount)
-        return when (saveQuickExpense(db, entry, draft.over)) {
+        return when (saveQuickExpense(db, entry, draft.over, onSaved = { id ->
+            ZadNotifications.quickAddUndo(context, id, "اتسجّل ${formatMoney(entry.amountPiasters)}")
+        })) {
             ExpenseSave.SAVED -> WidgetDraft(category = draft.category, status = "اتسجّل المصروف")
             ExpenseSave.OVERSPEND -> draft.copy(status = "فوق رصيدك، دوس أكد الحفظ لو متأكد", over = true)
             else -> draft.copy(status = "المصروف ما اتسجّلش", over = false)

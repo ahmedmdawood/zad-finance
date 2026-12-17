@@ -49,6 +49,7 @@ internal object ZadBackground {
                 BalanceWidgetProvider.refresh(context)
                 if (tables.any { it.equals("transactions", ignoreCase = true) }) {
                     launch("reminder") { ExpenseReminders.onTransactionsChanged(context, db.dao()) }
+                    launch("budget") { runCatching { ZadNotifications.checkBudgetAlert(context, db.dao()) } }
                 }
             }
         })

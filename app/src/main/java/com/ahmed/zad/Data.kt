@@ -146,6 +146,20 @@ data class AllocationEntity(
     val createdAt: Long = System.currentTimeMillis(),
 )
 
+/** A closed month: its totals and the comparison with the month before it, kept forever. */
+@Entity(tableName = "month_closes")
+data class MonthCloseEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val closedAt: Long,
+    val periodStart: Long,
+    val periodEnd: Long,
+    val label: String,
+    val totalPiasters: Long,
+    val budgetPiasters: Long,
+    val linesJson: String,
+    val compareJson: String,
+)
+
 @Dao
 interface ZadDao {
     @Insert
@@ -342,12 +356,30 @@ interface ZadDao {
 
     @Query("SELECT * FROM plan_allocation_history ORDER BY createdAt DESC")
     fun allocationsFlow(): Flow<List<AllocationEntity>>
+
+    @Insert suspend fun insertMonthClose(row: MonthCloseEntity): Long
+    @Query("SELECT * FROM month_closes ORDER BY closedAt DESC") fun monthClosesFlow(): Flow<List<MonthCloseEntity>>
+    @Query("SELECT * FROM month_closes ORDER BY closedAt DESC LIMIT 1") suspend fun lastMonthClose(): MonthCloseEntity?
+    @Query("SELECT * FROM month_closes WHERE id = :id") suspend fun monthCloseById(id: Long): MonthCloseEntity?
+    @Query("DELETE FROM month_closes WHERE id = :id") suspend fun deleteMonthClose(id: Long)
 }
 
 /** v2: per-transaction hidden flag for the password-protected full log. */
 val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE transactions ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** v4: stored month closes, so a closed month keeps its comparison forever. */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `month_closes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`closedAt` INTEGER NOT NULL, `periodStart` INTEGER NOT NULL, `periodEnd` INTEGER NOT NULL, " +
+                "`label` TEXT NOT NULL, `totalPiasters` INTEGER NOT NULL, `budgetPiasters` INTEGER NOT NULL, " +
+                "`linesJson` TEXT NOT NULL, `compareJson` TEXT NOT NULL)"
+        )
     }
 }
 
@@ -367,8 +399,9 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         DebtPaymentEntity::class, SalaryConfirmationEntity::class,
         ObligationEntity::class, OccurrenceEntity::class,
         PlanEntity::class, AllocationEntity::class, BudgetEntity::class, CategoryEntity::class,
+        MonthCloseEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class ZadDatabase : RoomDatabase() {
@@ -385,7 +418,7 @@ abstract class ZadDatabase : RoomDatabase() {
                     context.applicationContext,
                     ZadDatabase::class.java,
                     "zad.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { db ->
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { db ->
                     ZadBackground.observe(context.applicationContext, db)
                     instance = db
                 }
@@ -519,6 +552,24 @@ class ZadPrefs(context: Context) {
     var quickAddEnabled: Boolean
         get() = prefs.getBoolean("quick_add", false)
         set(v) = prefs.edit().putBoolean("quick_add", v).apply()
+
+    /** Start of the current spending cycle after a manual month close; 0 means the plain calendar month. */
+    var cycleStartMillis: Long
+        get() = prefs.getLong("cycle_start", 0L)
+        set(v) = prefs.edit().putLong("cycle_start", v).apply()
+
+    var budgetAlertsEnabled: Boolean
+        get() = prefs.getBoolean("budget_alerts", true)
+        set(v) = prefs.edit().putBoolean("budget_alerts", v).apply()
+
+    /** Month key and highest threshold already announced, so each threshold fires once a month. */
+    var budgetAlertMonth: String
+        get() = prefs.getString("budget_alert_month", "") ?: ""
+        set(v) = prefs.edit().putString("budget_alert_month", v).apply()
+
+    var budgetAlertThreshold: Int
+        get() = prefs.getInt("budget_alert_threshold", 0)
+        set(v) = prefs.edit().putInt("budget_alert_threshold", v).apply()
 
     var weeklyDigestEnabled: Boolean
         get() = prefs.getBoolean("weekly_digest", false)

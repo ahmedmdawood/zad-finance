@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +44,8 @@ sealed class Overlay {
     object Trash : Overlay()
     object FullLog : Overlay()
     object Notes : Overlay()
+    data class MonthClose(val id: Long) : Overlay()
+    object MonthCloses : Overlay()
 }
 
 data class ZadNote(val id: Long, val text: String, val pinned: Boolean, val createdAt: Long)
@@ -111,7 +114,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Expenses recorded since the start of the current month. */
     val monthSpendPiasters: StateFlow<Long> =
         transactions.map { list ->
-            val start = monthBounds(0).first
+            val start = monthStartForCycle()
             list.filter { it.type == "EXPENSE" && it.createdAt >= start }.sumOf { it.amountPiasters }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
 
@@ -121,6 +124,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val total = budgetsList.sumOf { it.limitPiasters }
             if (total <= 0) null else total - spent
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Remaining month budget spread over the days left; null when no budget is set. */
+    val dailyBudget: StateFlow<Long?> =
+        combine(remainingMonthBudgetPiasters, transactions) { remaining, _ ->
+            dailyBudgetPiasters(remaining, daysLeftInMonth(java.time.ZonedDateTime.now()))
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Months closed by hand, newest first. Each keeps its comparison forever. */
+    val monthCloses: StateFlow<List<MonthCloseEntity>> =
+        dao.monthClosesFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Subtle projection: month spend scaled to the whole month; shown after the 5th. */
     val projectedMonthSpendPiasters: StateFlow<Long?> =
@@ -169,7 +182,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Top expense categories this month, for charts. */
     val topCategoriesThisMonth: StateFlow<List<Pair<String, Long>>> =
         transactions.map { list ->
-            val start = monthBounds(0).first
+            val start = monthStartForCycle()
             list.filter { it.type == "EXPENSE" && it.createdAt >= start }
                 .groupBy { it.category }
                 .mapValues { (_, ts) -> ts.sumOf { it.amountPiasters } }
@@ -722,7 +735,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         viewModelScope.launch {
             val (piasters, _) = evaluateToPiasters(expression)
-            db.withTransaction {
+            val newId = db.withTransaction {
                 val linkedPlan = planId?.takeIf { type == "EXPENSE" && dao.planById(it) != null }
                 dao.insertTransaction(
                     TransactionEntity(
@@ -738,6 +751,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 )
             }
+            offerUndo("اتسجّلت الحركة") { dao.deleteTransaction(newId) }
+            checkBudgetAlert()
             closeOverlay()
         }
     }
@@ -755,8 +770,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** This calendar month's spend in one category. */
     fun categorySpentThisMonth(category: String): Long {
-        val monthStart = java.time.YearMonth.now().atDay(1)
-            .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val monthStart = monthStartForCycle()
         var total = 0L
         for (t in transactions.value) {
             if (t.type == "EXPENSE" && t.category == category && t.createdAt >= monthStart) {
@@ -779,6 +793,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun deleteTransaction(id: Long) {
         viewModelScope.launch {
+            val occurrenceBefore = dao.occurrenceByTransaction(id)
             db.withTransaction {
                 removeCashMovementKeepingDebtWhenPrincipal(dao, id)
                 dao.deleteSalaryConfirmationByTransaction(id)
@@ -789,6 +804,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 dao.softDeleteTransaction(id, System.currentTimeMillis())
+            }
+            offerUndo("اتحذفت الحركة") {
+                dao.restoreTransaction(id)
+                occurrenceBefore?.let { dao.updateOccurrence(it) }
             }
         }
     }
@@ -809,6 +828,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onResult: (String?) -> Unit = {},
     ) = manage(onResult) {
         val (piasters, _) = evaluateToPiasters(expression)
+        val before = dao.transactionById(id) ?: throw IllegalArgumentException("الحركة مش موجودة")
         val receipts = db.withTransaction {
             val existing = dao.transactionById(id) ?: return@withTransaction null
             val linkedPlan = planId?.takeIf { type == "EXPENSE" && dao.planById(it) != null }
@@ -840,12 +860,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (oldReceipt != null && oldReceipt != newReceipt) {
             withContext(Dispatchers.IO) { try { java.io.File(oldReceipt).delete() } catch (e: Exception) { } }
         }
+        offerUndo("اتعدّلت الحركة") { dao.updateTransaction(before) }
+        checkBudgetAlert()
         closeOverlay()
     }
 
     fun setTransactionHidden(id: Long, hidden: Boolean) {
         if (hidden) _logUnlocked.value = false
-        viewModelScope.launch { dao.setTransactionHidden(id, hidden) }
+        viewModelScope.launch {
+            dao.setTransactionHidden(id, hidden)
+            offerUndo(if (hidden) "اتخفت الحركة" else "الحركة رجعت ظاهرة") { dao.setTransactionHidden(id, !hidden) }
+        }
     }
 
     fun updateAccount(id: Long, name: String, type: String, openingExpression: String, creditLimitExpression: String?) {
@@ -881,11 +906,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Hard delete from the trash, also removing any stored receipt photo. */
     fun deleteTransactionForever(id: Long) {
         viewModelScope.launch {
-            val path = dao.transactionById(id)?.receiptPath
+            val row = dao.transactionById(id)
             dao.deleteTransaction(id)
+            val path = row?.receiptPath
             if (path != null) {
                 withContext(Dispatchers.IO) { try { java.io.File(path).delete() } catch (e: Exception) { } }
             }
+            row?.let { saved -> offerUndo("اتحذفت نهائيًا") { dao.insertTransaction(saved) } }
         }
     }
 
@@ -1086,6 +1113,94 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         for (a in liquidAccounts()) total = Math.addExact(total, accountBalance(a, transactions.value))
         return Math.subtractExact(total, totalAllocatedToActivePlans())
     }
+
+    // ---------- Undo: five seconds after any save, edit or delete ----------
+
+    data class UndoOffer(val label: String, val restore: suspend () -> Unit)
+
+    private val _budgetAlerts = MutableStateFlow(prefs.budgetAlertsEnabled)
+    val budgetAlertsEnabled: StateFlow<Boolean> = _budgetAlerts
+
+    fun setBudgetAlertsEnabled(enabled: Boolean) {
+        prefs.budgetAlertsEnabled = enabled
+        _budgetAlerts.value = enabled
+        if (enabled) checkBudgetAlert()
+    }
+
+    private val _undo = MutableStateFlow<UndoOffer?>(null)
+    val undo: StateFlow<UndoOffer?> = _undo
+
+    private fun offerUndo(label: String, restore: suspend () -> Unit) { _undo.value = UndoOffer(label, restore) }
+
+    fun performUndo() {
+        val offer = _undo.value ?: return
+        _undo.value = null
+        viewModelScope.launch { runCatching { offer.restore() }; checkBudgetAlert() }
+    }
+
+    fun dismissUndo() { _undo.value = null }
+
+    private fun monthStartForCycle(): Long = cycleMonthStart(java.time.ZonedDateTime.now(), prefs.cycleStartMillis)
+
+    /** One alert per threshold per month: 75% then 90% of the whole month budget. */
+    private fun checkBudgetAlert() {
+        if (!prefs.budgetAlertsEnabled) return
+        viewModelScope.launch {
+            runCatching {
+                val budget = dao.budgetsFlow().first().sumOf { it.limitPiasters }
+                if (budget <= 0L) return@launch
+                val start = monthStartForCycle()
+                val spent = dao.transactionsFlow().first()
+                    .filter { it.deletedAt == null && it.type == "EXPENSE" && it.createdAt >= start }
+                    .sumOf { it.amountPiasters }
+                val key = java.time.YearMonth.now().toString()
+                val already = if (prefs.budgetAlertMonth == key) prefs.budgetAlertThreshold else 0
+                val reached = newBudgetThreshold(spent, budget, already)
+                if (reached > 0) {
+                    prefs.budgetAlertMonth = key
+                    prefs.budgetAlertThreshold = reached
+                    ZadNotifications.budgetAlert(getApplication(), reached, spent, budget)
+                }
+            }
+        }
+    }
+
+    /** Closes the current month: stores its totals and comparison, then starts a fresh cycle from now. */
+    fun closeCurrentMonth(result: (String?) -> Unit = {}) = manage(result) {
+        val now = java.time.ZonedDateTime.now()
+        val start = monthStartForCycle()
+        val end = now.toInstant().toEpochMilli()
+        val rows = dao.transactionsFlow().first()
+        val current = monthExpenseLines(rows, start, end)
+        val last = dao.lastMonthClose()
+        val previous = last?.let { monthLinesFromJson(it.linesJson) } ?: run {
+            val previousMonth = now.toLocalDate().minusMonths(1).withDayOfMonth(1)
+            monthExpenseLines(rows, previousMonth.atStartOfDay(now.zone).toInstant().toEpochMilli(), start)
+        }
+        val previousLabel = last?.label ?: arabicDigits(
+            java.time.Instant.ofEpochMilli(start).atZone(now.zone).toLocalDate().minusMonths(1)
+                .format(java.time.format.DateTimeFormatter.ofPattern("MM/yyyy"))
+        )
+        val label = arabicDigits(
+            java.time.Instant.ofEpochMilli(end).atZone(now.zone).toLocalDate()
+                .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+        )
+        val comparison = compareMonths(label, current, previousLabel, previous)
+        val budget = dao.budgetsFlow().first().sumOf { it.limitPiasters }
+        val id = dao.insertMonthClose(
+            MonthCloseEntity(
+                closedAt = end, periodStart = start, periodEnd = end, label = label,
+                totalPiasters = comparison.totalPiasters, budgetPiasters = budget,
+                linesJson = monthLinesJson(current), compareJson = comparison.toJson(),
+            )
+        )
+        prefs.cycleStartMillis = end
+        prefs.budgetAlertMonth = ""
+        prefs.budgetAlertThreshold = 0
+        openOverlay(Overlay.MonthClose(id))
+    }
+
+    fun deleteMonthClose(id: Long) { viewModelScope.launch { dao.deleteMonthClose(id) } }
 
     fun dbPath(): String = getApplication<Application>().getDatabasePath("zad.db").absolutePath
 }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -21,8 +22,11 @@ object ZadNotifications {
     const val CHANNEL_DIGEST = "zad_digest"
     const val CHANNEL_REMINDER = "zad_reminder"
     const val CHANNEL_QUICK_ADD = "zad_quick_add"
+    const val CHANNEL_BUDGET = "zad_budget"
 
     const val ACTION_WEEKLY_DIGEST = "com.ahmed.zad.WEEKLY_DIGEST"
+    const val ACTION_UNDO_QUICK = "com.ahmed.zad.UNDO_QUICK"
+    const val EXTRA_TRANSACTION_ID = "transaction_id"
     const val EXTRA_OPEN_ADD_EXPENSE = "open_add_expense"
 
     private fun manager(context: Context): NotificationManager =
@@ -34,6 +38,7 @@ object ZadNotifications {
                 NotificationChannel(CHANNEL_DIGEST, "الملخص الأسبوعي", NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(CHANNEL_REMINDER, "تذكير بتسجيل المصاريف", NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(CHANNEL_QUICK_ADD, "إضافة سريعة", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL_BUDGET, "تنبيهات الميزانية", NotificationManager.IMPORTANCE_DEFAULT),
             )
         )
     }
@@ -109,23 +114,63 @@ object ZadNotifications {
 
     fun weeklySummary(context: Context): String = runBlocking(Dispatchers.IO) {
         val dao = ZadDatabase.get(context).dao()
-        val transactions = dao.transactionsFlow().first()
-        val weekStart = LocalDate.now().minusDays(7)
-            .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val week = transactions.filter { it.type == "EXPENSE" && it.createdAt >= weekStart }
-        if (week.isEmpty()) return@runBlocking "الأسبوع ده مفيش مصروفات مسجلة. برافو!"
-        val total = week.sumOf { it.amountPiasters }
-        val top = week.groupBy { it.category }
-            .mapValues { (_, list) -> list.sumOf { it.amountPiasters } }
-            .entries.sortedByDescending { it.value }.take(3)
-        buildString {
-            append("صرفت ${formatMoney(total)} الأسبوع ده.")
-            if (top.isNotEmpty()) {
-                append(" أكتر فئات: ")
-                append(top.joinToString("، ") { "${it.key} (${formatMoney(it.value)})" })
-            }
+        weeklySummaryText(dao.transactionsFlow().first(), ZonedDateTime.now())
+    }
+
+    /** 75% and 90% of the month budget, once each per month. */
+    fun budgetAlert(context: Context, threshold: Int, spent: Long, budget: Long) { try {
+        if (!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        val text = "صرفت ${formatMoney(spent)} من ${formatMoney(budget)}."
+        val notification = NotificationCompat.Builder(context, CHANNEL_BUDGET)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle("وصلت ${arabicDigits(threshold.toString())}٪ من ميزانية الشهر")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .build()
+        manager(context).notify(400, notification)
+    } catch (e: Exception) { } }
+
+    /** Background budget check: covers quick entry, the widget keypad, SMS and restores. */
+    suspend fun checkBudgetAlert(context: Context, dao: ZadDao, now: ZonedDateTime = ZonedDateTime.now()) {
+        val prefs = ZadPrefs(context)
+        if (!prefs.budgetAlertsEnabled) return
+        val budget = dao.budgetsFlow().first().sumOf { it.limitPiasters }
+        if (budget <= 0L) return
+        val start = cycleMonthStart(now, prefs.cycleStartMillis)
+        val spent = dao.transactionsFlow().first()
+            .filter { it.deletedAt == null && it.type == "EXPENSE" && it.createdAt >= start }
+            .sumOf { it.amountPiasters }
+        val key = java.time.YearMonth.now().toString()
+        val already = if (prefs.budgetAlertMonth == key) prefs.budgetAlertThreshold else 0
+        val reached = newBudgetThreshold(spent, budget, already)
+        if (reached > 0) {
+            prefs.budgetAlertMonth = key
+            prefs.budgetAlertThreshold = reached
+            budgetAlert(context, reached, spent, budget)
         }
     }
+
+    /** Five seconds to take back an expense saved from the widget or the quick-add notification. */
+    fun quickAddUndo(context: Context, transactionId: Long, text: String) { try {
+        if (!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        val undo = PendingIntent.getBroadcast(
+            context, 21,
+            Intent(context, ZadAlarmReceiver::class.java)
+                .setAction(ACTION_UNDO_QUICK)
+                .putExtra(EXTRA_TRANSACTION_ID, transactionId),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_QUICK_ADD)
+            .setSmallIcon(android.R.drawable.ic_input_add)
+            .setContentTitle("اتسجّل مصروف")
+            .setContentText(text)
+            .addAction(0, "رجّع", undo)
+            .setTimeoutAfter(5000)
+            .setAutoCancel(true)
+            .build()
+        manager(context).notify(200, notification)
+    } catch (e: Exception) { } }
 }
 
 class ZadAlarmReceiver : BroadcastReceiver() {
@@ -151,6 +196,16 @@ class ZadAlarmReceiver : BroadcastReceiver() {
             Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
                 val pending = goAsync()
                 ZadBackground.refreshAfterSystemChange(context.applicationContext, pending)
+            }
+            ZadNotifications.ACTION_UNDO_QUICK -> {
+                val id = intent.getLongExtra(ZadNotifications.EXTRA_TRANSACTION_ID, 0L)
+                if (id > 0L) {
+                    val pending = goAsync()
+                    ZadBackground.launch("undo", pending) {
+                        try { ZadDatabase.get(context.applicationContext).dao().deleteTransaction(id) }
+                        finally { BalanceWidgetProvider.refreshNow(context.applicationContext) }
+                    }
+                }
             }
             ZadNotifications.ACTION_WEEKLY_DIGEST -> {
                 val summary = ZadNotifications.weeklySummary(context)

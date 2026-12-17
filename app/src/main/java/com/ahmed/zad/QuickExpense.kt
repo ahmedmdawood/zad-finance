@@ -57,6 +57,7 @@ internal suspend fun saveQuickExpense(
     allowOverspend: Boolean,
     suggestion: ExpenseHabit? = null,
     automaticShortcut: Boolean = false,
+    onSaved: (Long) -> Unit = {},
 ): ExpenseSave = db.withTransaction {
     val dao = db.dao()
     val accounts = dao.accountsFlow().first().filterNot { it.type == "CREDIT" }
@@ -85,7 +86,8 @@ internal suspend fun saveQuickExpense(
     if (!allowOverspend && shouldWarnOverspend("EXPENSE", entry.amountPiasters, available)) {
         return@withTransaction ExpenseSave.OVERSPEND
     }
-    dao.insertTransaction(entry.copy(createdAt = System.currentTimeMillis()))
+    val savedId = dao.insertTransaction(entry.copy(createdAt = System.currentTimeMillis()))
+    onSaved(savedId)
     ExpenseSave.SAVED
 }
 
@@ -204,13 +206,21 @@ class QuickExpenseActivity : FragmentActivity() {
         pendingEntry = entry
         pendingHabit = suggestion
         pendingShortcut = automaticShortcut
+        var savedId = 0L
         lifecycleScope.launch {
             val outcome = runCatching { withContext(Dispatchers.IO) {
-                saveQuickExpense(ZadDatabase.get(this@QuickExpenseActivity), entry, allowOverspend, suggestion, automaticShortcut)
+                saveQuickExpense(ZadDatabase.get(this@QuickExpenseActivity), entry, allowOverspend, suggestion, automaticShortcut, onSaved = { savedId = it })
             } }.getOrNull()
             busy = false
             when (outcome) {
-                ExpenseSave.SAVED -> { Toast.makeText(this@QuickExpenseActivity, "اتسجّل المصروف", Toast.LENGTH_SHORT).show(); finish() }
+                ExpenseSave.SAVED -> {
+                    Toast.makeText(this@QuickExpenseActivity, "اتسجّل المصروف", Toast.LENGTH_SHORT).show()
+                    if (savedId > 0L) ZadNotifications.quickAddUndo(
+                        this@QuickExpenseActivity, savedId,
+                        pendingEntry?.let { "${formatMoney(it.amountPiasters)} · ${it.category}" } ?: "اضغط رجّع لو مش صح",
+                    )
+                    finish()
+                }
                 ExpenseSave.ALREADY_RECORDED -> { Toast.makeText(this@QuickExpenseActivity, "المصروف متسجل النهارده", Toast.LENGTH_SHORT).show(); finish() }
                 ExpenseSave.OVERSPEND -> overspend = true
                 else -> {

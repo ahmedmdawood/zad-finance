@@ -352,6 +352,16 @@ fun SettingsTab(vm: MainViewModel) {
                     })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("تنبيه ٧٥٪ و٩٠٪ من ميزانية الشهر", modifier = Modifier.weight(1f), fontSize = 14.sp)
+                    Switch(
+                        checked = vm.budgetAlertsEnabled.collectAsState().value,
+                        onCheckedChange = {
+                            if (it) askNotificationPermission()
+                            vm.setBudgetAlertsEnabled(it)
+                        },
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("تذكير بتسجيل المصاريف", modifier = Modifier.weight(1f), fontSize = 14.sp)
                     Switch(checked = dailyReminderEnabled, onCheckedChange = {
                         if (it) askNotificationPermission()
@@ -380,6 +390,28 @@ fun SettingsTab(vm: MainViewModel) {
 
         SettingsGroup("أزرار الودجت", "احفظ مبالغ الأزرار السريعة والحساب اللي بتصرف منه") {
             WidgetPresetSettings(accountsList)
+        }
+
+        SettingsGroup("إغلاق الشهر", "اقفل الفترة الحالية وابدأ فترة جديدة مع مقارنة محفوظة") {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "إغلاق الشهر يقفل الفترة الحالية ويبدأ فترة جديدة من دلوقتي، ويحفظ مقارنة بالفترة اللي قبلها: إيه اللي زاد وإيه الفئات الجديدة. الحركات القديمة بتفضل في السجل والتقارير زي ما هي.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(onClick = { vm.closeCurrentMonth() }, modifier = Modifier.fillMaxWidth()) { Text("إغلاق الشهر الحالي") }
+                val closes = vm.monthCloses.collectAsState().value
+                if (closes.isNotEmpty()) {
+                    TextButton(onClick = { vm.openOverlay(Overlay.MonthCloses) }) {
+                        Text("مقارنات الشهر المحفوظة (${arabicDigits(closes.size.toString())})")
+                    }
+                    closes.take(3).forEach { row ->
+                        Text(
+                            "${row.label}: " + if (hidden) MASKED_MONEY else formatMoney(row.totalPiasters),
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
 
         val budgetActivity = context as? MainActivity

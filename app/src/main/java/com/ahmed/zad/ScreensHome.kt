@@ -119,6 +119,7 @@ fun HomeTab(vm: MainViewModel) {
     val confirmations by vm.salaryConfirmations.collectAsState()
     val todaySpend by vm.todaySpendPiasters.collectAsState()
     val remainingBudget by vm.remainingMonthBudgetPiasters.collectAsState()
+    val dailyBudget by vm.dailyBudget.collectAsState()
     val projection by vm.projectedMonthSpendPiasters.collectAsState()
     val projectionDismissed by vm.projectionDismissed.collectAsState()
     val challenge by vm.underBudgetDaysThisWeek.collectAsState()
@@ -177,6 +178,19 @@ fun HomeTab(vm: MainViewModel) {
                             MoneyText(
                                 remaining, hidden, fontSize = 13,
                                 color = if (remaining >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                    dailyBudget?.let { daily ->
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                "ميزانيتك اليومية لحد آخر الشهر",
+                                Modifier.weight(1f), fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            MoneyText(
+                                daily, hidden, fontSize = 13,
+                                color = if (daily > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                             )
                         }
                     }
@@ -810,6 +824,12 @@ fun FullLogScreen(vm: MainViewModel) {
             }
             Text("التعديل والحذف والإخفاء من هنا. العمليات المخفية بتفضل محسوبة في الأرصدة.", fontSize = 12.sp)
             OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("بحث في السجل") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        }
+        if (query.isNotBlank()) item {
+            Text(
+                "النتائج: ${arabicDigits(shown.size.toString())} من ${arabicDigits(transactions.size.toString())} حركة",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (shown.isEmpty()) item { Text("لا توجد عمليات مطابقة.") }
         items(shown, key = { it.id }) { tx ->
