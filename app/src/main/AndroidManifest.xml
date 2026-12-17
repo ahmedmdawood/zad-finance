@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
 
     <queries>
@@ -46,12 +47,22 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".QuickExpenseActivity" android:theme="@style/Theme.Zad.Quick"
+            android:excludeFromRecents="true" android:taskAffinity="" android:exported="false" />
+
         <receiver
             android:name=".ZadAlarmReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.ahmed.zad.WEEKLY_DIGEST" />
                 <action android:name="com.ahmed.zad.DAILY_REMINDER" />
+                <action android:name="com.ahmed.zad.EVENING_COUNT" />
+                <action android:name="com.ahmed.zad.WIDGET_DAY_CHANGED" />
+                <action android:name="com.ahmed.zad.EXPENSE_HABIT" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
 
@@ -64,15 +75,54 @@
             </intent-filter>
         </receiver>
 
-        <receiver
-            android:name=".BalanceWidgetProvider"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_info" />
+        <receiver android:name=".TodayWidgetProvider" android:label="@string/widget_name_today" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_today_info" />
         </receiver>
+        <receiver android:name=".BalanceWidgetProvider" android:label="@string/widget_name_balance" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
+        </receiver>
+        <receiver android:name=".ShortcutsWidgetProvider" android:label="@string/widget_name_shortcuts" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_shortcuts_info" />
+        </receiver>
+        <receiver android:name=".BudgetWidgetProvider" android:label="@string/widget_name_budget" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_budget_info" />
+        </receiver>
+        <receiver android:name=".CategoriesWidgetProvider" android:label="@string/widget_name_categories" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_categories_info" />
+        </receiver>
+        <receiver android:name=".TotalBalanceWidgetProvider" android:label="@string/widget_name_total_balance" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_total_balance_info" />
+        </receiver>
+        <receiver android:name=".LoggedWidgetProvider" android:label="@string/widget_name_logged" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_logged_info" />
+        </receiver>
+        <receiver android:name=".DashboardWidgetProvider" android:label="@string/widget_name_dashboard" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_dashboard_info" />
+        </receiver>
+        <receiver android:name=".KeypadWidgetProvider" android:label="@string/widget_name_keypad" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_keypad_info" />
+        </receiver>
+        <receiver android:name=".CalendarWidgetProvider" android:label="@string/widget_name_calendar" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_calendar_info" />
+        </receiver>
+        <receiver android:name=".GoalsWidgetProvider" android:label="@string/widget_name_goals" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_goals_info" />
+        </receiver>
+        <receiver android:name=".CompareWidgetProvider" android:label="@string/widget_name_compare" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_compare_info" />
+        </receiver>
+        <receiver android:name=".WidgetKeyReceiver" android:exported="false" />
     </application>
 </manifest>
