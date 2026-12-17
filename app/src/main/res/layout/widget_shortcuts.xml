@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:layoutDirection="rtl">
+    <ImageView android:id="@+id/widget_bg" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:importantForAccessibility="no" android:scaleType="fitXY" android:src="@drawable/widget_card" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical" android:paddingHorizontal="7dp">
+        <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:visibility="gone" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="@string/widget_name_shortcuts"
+            android:textSize="11sp" android:textColor="#6E6142"   />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/widget_coffee" android:layout_width="0dp" android:layout_height="44dp"
+            android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end" android:text="@string/widget_coffee"
+            android:textSize="12sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" android:background="@drawable/widget_button" android:layout_marginHorizontal="2dp" android:paddingHorizontal="2dp" />
+        <TextView android:id="@+id/widget_transit" android:layout_width="0dp" android:layout_height="44dp"
+            android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end" android:text="@string/widget_transit"
+            android:textSize="12sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" android:background="@drawable/widget_button" android:layout_marginHorizontal="2dp" android:paddingHorizontal="2dp" />
+        <TextView android:id="@+id/widget_food" android:layout_width="0dp" android:layout_height="44dp"
+            android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end" android:text="@string/widget_food"
+            android:textSize="12sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" android:background="@drawable/widget_button" android:layout_marginHorizontal="2dp" android:paddingHorizontal="2dp" />
+        <TextView android:id="@+id/widget_custom" android:layout_width="0dp" android:layout_height="44dp"
+            android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end" android:text="@string/widget_custom"
+            android:textSize="12sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" android:background="@drawable/widget_button" android:layout_marginHorizontal="2dp" android:paddingHorizontal="2dp" />
+    </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

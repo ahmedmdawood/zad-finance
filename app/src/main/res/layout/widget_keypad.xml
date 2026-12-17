@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:layoutDirection="rtl">
+    <ImageView android:id="@+id/widget_bg" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:importantForAccessibility="no" android:scaleType="fitXY" android:src="@drawable/widget_card" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="top" android:paddingHorizontal="12dp" android:paddingVertical="4dp">
+        <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="@string/widget_name_keypad"
+            android:textSize="11sp" android:textColor="#6E6142"   />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/widget_key_amount" android:layout_width="0dp" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="٠٫٠٠"
+            android:textSize="14sp" android:textColor="#231B0E" android:textStyle="bold" android:layout_weight="1" />
+        <TextView android:id="@+id/widget_key_category" android:layout_width="0dp" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="@string/widget_category_action"
+            android:textSize="11sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/widget_key_1" android:layout_width="0dp" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="١"
+            android:textSize="13sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" android:background="@drawable/widget_button" android:layout_marginHorizontal="1dp" android:layout_marginBottom="1dp" />
+        <TextView android:id="@+id/widget_key_2" android:layout_width="0dp" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="٢"
+            android:textSize="13sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" android:background="@drawable/widget_button" android:layout_marginHorizontal="1dp" android:layout_marginBottom="1dp" />
+        <TextView android:id="@+id/widget_key_3" android:layout_width="0dp" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="٣"
+            android:textSize="13sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" android:background="@drawable/widget_button" android:layout_marginHorizontal="1dp" android:layout_marginBottom="1dp" />
+        <ImageView android:id="@+id/widget_key_delete" android:layout_width="0dp" android:layout_height="20dp"
+            android:layout_weight="1" android:scaleType="centerInside" android:padding="3dp" android:src="@drawable/widget_backspace"
+            android:tint="#77590E" android:contentDescription="@string/widget_delete_digit" android:background="@drawable/widget_button"
+            android:layout_marginHorizontal="1dp" android:layout_marginBottom="1dp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/widget_key_4" android:layout_width="0dp" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="٤"
+            android:textSize="13sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" android:background="@drawable/widget_button" android:layout_marginHorizontal="1dp" android:layout_marginBottom="1dp" />
+        <TextView android:id="@+id/widget_key_5" android:layout_width="0dp" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="٥"
+            android:textSize="13sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" android:background="@drawable/widget_button" android:layout_marginHorizontal="1dp" android:layout_marginBottom="1dp" />
+        <TextView android:id="@+id/widget_key_6" android:layout_width="0dp" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="٦"
+            android:textSize="13sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" android:background="@drawable/widget_button" android:layout_marginHorizontal="1dp" android:layout_marginBottom="1dp" />
+        <TextView android:id="@+id/widget_key_dot" android:layout_width="0dp" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="٫"
+            android:textSize="13sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" android:background="@drawable/widget_button" android:layout_marginHorizontal="1dp" android:layout_marginBottom="1dp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/widget_key_7" android:layout_width="0dp" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="٧"
+            android:textSize="13sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" android:background="@drawable/widget_button" android:layout_marginHorizontal="1dp" android:layout_marginBottom="1dp" />
+        <TextView android:id="@+id/widget_key_8" android:layout_width="0dp" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="٨"
+            android:textSize="13sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" android:background="@drawable/widget_button" android:layout_marginHorizontal="1dp" android:layout_marginBottom="1dp" />
+        <TextView android:id="@+id/widget_key_9" android:layout_width="0dp" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="٩"
+            android:textSize="13sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" android:background="@drawable/widget_button" android:layout_marginHorizontal="1dp" android:layout_marginBottom="1dp" />
+        <TextView android:id="@+id/widget_key_0" android:layout_width="0dp" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="٠"
+            android:textSize="13sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" android:background="@drawable/widget_button" android:layout_marginHorizontal="1dp" android:layout_marginBottom="1dp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/widget_key_save" android:layout_width="0dp" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="حفظ"
+            android:textSize="13sp" android:textColor="#77590E" android:textStyle="bold" android:layout_weight="1" android:gravity="center" android:background="@drawable/widget_button" android:layout_marginHorizontal="1dp" android:layout_marginBottom="1dp" />
+    </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

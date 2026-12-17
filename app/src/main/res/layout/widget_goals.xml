@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:layoutDirection="rtl">
+    <ImageView android:id="@+id/widget_bg" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:importantForAccessibility="no" android:scaleType="fitXY" android:src="@drawable/widget_card" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="top" android:paddingHorizontal="12dp" android:paddingVertical="4dp">
+        <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="@string/widget_name_goals"
+            android:textSize="11sp" android:textColor="#6E6142"   />
+        <TextView android:id="@+id/widget_goal1" android:layout_width="match_parent" android:layout_height="28dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="…"
+            android:textSize="12sp" android:textColor="#231B0E"  android:gravity="center_vertical" />
+        <ProgressBar android:id="@+id/widget_goal_bar1" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="4dp" android:max="100" android:progress="0"
+            android:progressTint="#B98A2F" android:progressBackgroundTint="#DED6C6" />
+        <TextView android:id="@+id/widget_goal2" android:layout_width="match_parent" android:layout_height="28dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text=""
+            android:textSize="12sp" android:textColor="#231B0E"  android:gravity="center_vertical" />
+        <ProgressBar android:id="@+id/widget_goal_bar2" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="4dp" android:max="100" android:progress="0"
+            android:progressTint="#B98A2F" android:progressBackgroundTint="#DED6C6" />
+    </LinearLayout>
+</FrameLayout>

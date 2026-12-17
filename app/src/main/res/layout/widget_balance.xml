@@ -1,22 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:gravity="center"
-    android:padding="12dp">
-    <TextView
-        android:id="@+id/widget_title"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="زاد — صافي الوضع"
-        android:textSize="12sp" />
-    <TextView
-        android:id="@+id/widget_amount"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="٠٫٠٠ ج.م"
-        android:textSize="20sp"
-        android:textStyle="bold" />
-</LinearLayout>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:layoutDirection="rtl">
+    <ImageView android:id="@+id/widget_bg" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:importantForAccessibility="no" android:scaleType="fitXY" android:src="@drawable/widget_card" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="top" android:paddingHorizontal="12dp" android:paddingVertical="4dp">
+        <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="@string/widget_name_balance"
+            android:textSize="11sp" android:textColor="#6E6142"   />
+        <TextView android:id="@+id/widget_latest" android:layout_width="match_parent" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="@string/widget_no_rows"
+            android:textSize="13sp" android:textColor="#231B0E"  android:gravity="center_vertical" />
+        <TextView android:id="@+id/widget_second" android:layout_width="match_parent" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text=""
+            android:textSize="13sp" android:textColor="#231B0E"  android:gravity="center_vertical" android:visibility="gone" />
+        <TextView android:id="@+id/widget_third" android:layout_width="match_parent" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text=""
+            android:textSize="13sp" android:textColor="#231B0E"  android:gravity="center_vertical" android:visibility="gone" />
+        <TextView android:id="@+id/widget_fourth" android:layout_width="match_parent" android:layout_height="20dp"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text=""
+            android:textSize="13sp" android:textColor="#231B0E"  android:gravity="center_vertical" android:visibility="gone" />
+    </LinearLayout>
+</FrameLayout>
