@@ -33,8 +33,8 @@ android {
         applicationId = "dev.ahmeddawood.zadfinance"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "2.0.6"
+        versionCode = 19
+        versionName = "2.0.7"
     }
 
     buildTypes {
