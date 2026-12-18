@@ -222,6 +222,13 @@ class BalanceWidgetProvider : ZadWidgetProvider() {
                 setTextColor(R.id.widget_title, subtle)
                 when (variant) {
                     ZadWidget.TODAY, ZadWidget.BALANCE, ZadWidget.LOGGED -> {
+                        if (variant == ZadWidget.TODAY) {
+                            val day = now.dayOfWeek.getDisplayName(
+                                java.time.format.TextStyle.FULL, java.util.Locale("ar"),
+                            )
+                            setTextViewText(R.id.widget_title, "$day · ${context.getString(R.string.widget_name_today)}")
+                            setOnClickPendingIntent(R.id.widget_title, secretTapIntent(context, 45, 5))
+                        }
                         val amount = when (variant) {
                             ZadWidget.TODAY -> snapshot.today
                             ZadWidget.BALANCE -> snapshot.balance
@@ -238,6 +245,11 @@ class BalanceWidgetProvider : ZadWidgetProvider() {
                     }
                     ZadWidget.RECENT, ZadWidget.DASHBOARD -> {
                         if (variant == ZadWidget.DASHBOARD) {
+                            val month = now.month.getDisplayName(
+                                java.time.format.TextStyle.FULL, java.util.Locale("ar"),
+                            )
+                            setTextViewText(R.id.widget_title, month)
+                            setOnClickPendingIntent(R.id.widget_title, secretTapIntent(context, 47, 3))
                             setTextViewText(R.id.widget_amount, "النهارده: ${snapshot.today}")
                             setTextViewText(R.id.widget_month_amount, "الشهر: ${snapshot.month}")
                             setTextColor(R.id.widget_amount, onSurface)
@@ -306,6 +318,7 @@ class BalanceWidgetProvider : ZadWidgetProvider() {
                     setTextColor(R.id.widget_budget_amount, if (remaining == null && !masked) primary else onSurface)
                     setViewVisibility(R.id.widget_budget_progress, if (remaining == null) View.GONE else View.VISIBLE)
                     setProgressBar(R.id.widget_budget_progress, 100, snapshot.usedPercent, false)
+                    setOnClickPendingIntent(R.id.widget_budget_progress, secretTapIntent(context, 46, 3))
                     if (variant == ZadWidget.BUDGET) {
                         val daily = runCatching { dailyBudgetPiasters(snapshot.remaining?.longValueExact(), daysLeftInMonth(java.time.ZonedDateTime.now())) }.getOrNull()
                         setTextViewText(
@@ -334,6 +347,18 @@ class BalanceWidgetProvider : ZadWidgetProvider() {
                     setOnClickPendingIntent(R.id.widget_custom, quick)
                 }
             }
+        }
+
+        /** A tap that counts towards a secret, handled by the alarm receiver. */
+        private fun secretTapIntent(context: Context, secretId: Int, needed: Int): PendingIntent {
+            val intent = Intent(context, ZadAlarmReceiver::class.java)
+                .setAction(ZadNotifications.ACTION_SECRET_TAP)
+                .putExtra(ZadNotifications.EXTRA_SECRET_ID, secretId)
+                .putExtra(ZadNotifications.EXTRA_SECRET_NEEDED, needed)
+            return PendingIntent.getBroadcast(
+                context, 9100 + secretId, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
         }
 
         private fun openMain(context: Context, source: String, key: String, transactionId: Long?): PendingIntent {

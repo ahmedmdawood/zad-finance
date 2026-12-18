@@ -277,7 +277,12 @@ fun MainScaffold(vm: MainViewModel) {
     val overlay by vm.overlay.collectAsState()
     val whatsNew by vm.whatsNew.collectAsState()
     LaunchedEffect(vm) { vm.maybeShowWhatsNew() }
-    whatsNew?.let { WhatsNewDialog(it, vm::acknowledgeWhatsNew) }
+    LaunchedEffect(whatsNew) {
+        if (!whatsNew.isNullOrEmpty()) {
+            vm.acknowledgeWhatsNew()
+            vm.openOverlay(Overlay.WhatsNew)
+        }
+    }
 
     androidx.activity.compose.BackHandler(
         enabled = overlay != Overlay.None || tab != ZadTab.HOME,
@@ -388,6 +393,10 @@ fun MainScaffold(vm: MainViewModel) {
             Overlay.Notes -> NotesScreen(vm)
             is Overlay.MonthClose -> MonthCloseScreen(vm, current.id)
             Overlay.MonthCloses -> MonthClosesScreen(vm)
+            Overlay.Secrets -> SecretsScreen(vm)
+            Overlay.Gifts -> GiftsScreen(vm)
+            Overlay.RawData -> RawDataScreen(vm)
+            Overlay.WhatsNew -> WhatsNewScreen(vm)
             Overlay.None -> AnimatedContent(
                 targetState = tab,
                 transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(180)) },

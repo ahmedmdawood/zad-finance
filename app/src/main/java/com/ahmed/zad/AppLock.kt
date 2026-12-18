@@ -36,7 +36,17 @@ object AppLock {
         val prompt = BiometricPrompt(
             activity, executor,
             object : BiometricPrompt.AuthenticationCallback() {
+                private var failures = 0
+
+                override fun onAuthenticationFailed() {
+                    // secret 48: three failed attempts, then a successful unlock
+                    failures++
+                }
+
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    if (failures >= 3) {
+                        markSecretFoundOutside(ZadPrefs(activity.applicationContext), 48)
+                    }
                     onSuccess()
                 }
 

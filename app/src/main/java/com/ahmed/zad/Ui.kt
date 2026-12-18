@@ -1,6 +1,7 @@
 package com.ahmed.zad
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,21 +50,13 @@ val EXPENSE_CATEGORIES = listOf(
     "أكل", "مواصلات", "تسوق", "فواتير", "صحة", "تعليم", "ترفيه", "أخرى",
 )
 
-/** Friendly icon per preset category; custom categories carry their own emoji. */
-fun categoryEmoji(category: String): String = when (category) {
-    "أكل" -> "🍔"
-    "مواصلات" -> "🚌"
-    "تسوق" -> "🛒"
-    "فواتير" -> "💡"
-    "صحة" -> "💊"
-    "تعليم" -> "📚"
-    "ترفيه" -> "🎮"
-    else -> "📦"
-}
+/** Kept only so stored legacy values keep parsing; drawing goes through [categoryIconRes]. */
+@Deprecated("Draw the icon with categoryIconRes instead of showing a character")
+fun categoryEmoji(category: String): String = category
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun CategoryChips(selected: String, categories: List<String>, onSelect: (String) -> Unit, icon: (String) -> String = ::categoryEmoji) {
+fun CategoryChips(selected: String, categories: List<String>, onSelect: (String) -> Unit, icon: (String) -> Int = { categoryIconRes(it) }) {
     // Content-sized chips in a flow: Arabic labels never get squeezed into
     // letter-by-letter wrapping.
     androidx.compose.foundation.layout.FlowRow(
@@ -75,17 +68,29 @@ fun CategoryChips(selected: String, categories: List<String>, onSelect: (String)
             androidx.compose.material3.FilterChip(
                 selected = selected == category,
                 onClick = { onSelect(category) },
-                label = { Text(icon(category) + " " + category, fontSize = 13.sp, maxLines = 1) },
+                label = {
+                    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        androidx.compose.material3.Icon(
+                            androidx.compose.ui.res.painterResource(icon(category)),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        androidx.compose.foundation.layout.Spacer(Modifier.size(4.dp))
+                        Text(category, fontSize = 13.sp, maxLines = 1)
+                    }
+                },
             )
         }
     }
 }
 /** Button with a satisfying press bounce on top of the standard ripple. */
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun PressScaleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -98,13 +103,33 @@ fun PressScaleButton(
         ),
         label = "pressScale",
     )
-    androidx.compose.material3.Button(
-        onClick = onClick,
-        modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale },
-        enabled = enabled,
-        interactionSource = interactionSource,
-        content = content,
-    )
+    if (onLongClick != null) {
+        // a press-and-hold needs a clickable surface: Material's Button only reports taps
+        androidx.compose.material3.Surface(
+            shape = androidx.compose.material3.MaterialTheme.shapes.small,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+            modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+                .combinedClickable(
+                    enabled = enabled,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                ),
+        ) {
+            androidx.compose.foundation.layout.Row(
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            ) { content() }
+        }
+    } else {
+        androidx.compose.material3.Button(
+            onClick = onClick,
+            modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale },
+            enabled = enabled,
+            interactionSource = interactionSource,
+            content = content,
+        )
+    }
 }
 
 val IncomeGreen = Color(0xFF66BB6A)
@@ -118,6 +143,37 @@ data class ZadTheme(
     val darkScheme: ColorScheme,
     val defaultDark: Boolean,
     val preview: List<Color>,
+)
+
+/** The gift theme: near-black with a warm gold, dark from the start. */
+val FiftyTheme = ZadTheme(
+    "fifty", "الخمسين", "Fifty",
+    lightColorScheme(
+        primary = Color(0xFF8C6D1F),
+        onPrimary = Color(0xFFFFFDF7),
+        secondary = Color(0xFFB98A2F),
+        tertiary = Color(0xFFC9A227),
+        background = Color(0xFFFBF7EC),
+        onBackground = Color(0xFF1A1408),
+        surface = Color(0xFFFFFCF2),
+        onSurface = Color(0xFF1A1408),
+        surfaceVariant = Color(0xFFF1E7CF),
+        onSurfaceVariant = Color(0xFF6B5B33),
+    ),
+    darkColorScheme(
+        primary = Color(0xFFE9C25A),
+        onPrimary = Color(0xFF14100A),
+        secondary = Color(0xFFC9A227),
+        tertiary = Color(0xFF8C6D1F),
+        background = Color(0xFF0A0906),
+        onBackground = Color(0xFFF6ECD2),
+        surface = Color(0xFF14110A),
+        onSurface = Color(0xFFF6ECD2),
+        surfaceVariant = Color(0xFF211B10),
+        onSurfaceVariant = Color(0xFFCBB98F),
+    ),
+    defaultDark = true,
+    listOf(Color(0xFF0A0906), Color(0xFFE9C25A), Color(0xFF8C6D1F)),
 )
 
 val ZadThemes = listOf(
@@ -265,7 +321,8 @@ darkColorScheme(
         ),
         defaultDark = false,
         listOf(Color(0xFF140F08), Color(0xFFE3B94E), Color(0xFF77590E)),
-    )
+    ),
+    FiftyTheme,
 )
 
 fun themeById(id: String): ZadTheme = ZadThemes.firstOrNull { it.id == id } ?: ZadThemes.last()
@@ -386,12 +443,12 @@ fun ThemePicker(selected: String, isDark: Boolean, onSelect: (String, Boolean) -
                     androidx.compose.material3.FilterChip(
                         selected = isSelected && !isDark,
                         onClick = { onSelect(theme.id, false) },
-                        label = { Text("☀ فاتح", fontSize = 12.sp) },
+                        label = { ThemeModeLabel("فاتح", com.ahmed.zad.R.drawable.ic_sun) },
                     )
                     androidx.compose.material3.FilterChip(
                         selected = isSelected && isDark,
                         onClick = { onSelect(theme.id, true) },
-                        label = { Text("🌙 داكن", fontSize = 12.sp) },
+                        label = { ThemeModeLabel("داكن", com.ahmed.zad.R.drawable.ic_moon) },
                     )
                 }
                 }
@@ -484,5 +541,17 @@ private fun MiniKeypad(onKey: (String) -> Unit, onBackspace: () -> Unit, onClear
                 if (row.size < 4) Spacer(Modifier.weight(1f))
             }
         }
+    }
+}
+
+/** A filter-chip label with a drawn glyph: light mode and dark mode. */
+@Composable
+private fun ThemeModeLabel(text: String, icon: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        androidx.compose.material3.Icon(
+            androidx.compose.ui.res.painterResource(icon), contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp),
+        )
+        Text(text, fontSize = 12.sp)
     }
 }

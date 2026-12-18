@@ -2,6 +2,7 @@ package com.ahmed.zad
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -410,7 +411,14 @@ fun NotesScreen(vm: MainViewModel) {
         }
         if (sorted.isEmpty()) {
             Spacer(Modifier.height(24.dp))
-            Text("مفيش ملاحظات لسه 📝", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.ui.res.painterResource(R.drawable.ic_note), contentDescription = null,
+                    modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("مفيش ملاحظات لسه", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
             Text("اكتب أول ملاحظة: فكرة، تذكير، أو حاجة عايز ترجعلها.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         sorted.forEach { note ->
@@ -421,17 +429,24 @@ fun NotesScreen(vm: MainViewModel) {
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (note.pinned) "⭐" else "☆",
-                        fontSize = 18.sp,
-                        modifier = Modifier.clickable { vm.toggleNotePin(note.id) },
+                    androidx.compose.material3.Icon(
+                        androidx.compose.ui.res.painterResource(
+                            if (note.pinned) R.drawable.ic_star_filled else R.drawable.ic_star_outline,
+                        ),
+                        contentDescription = if (note.pinned) "إلغاء التمييز" else "تمييز",
+                        modifier = Modifier.size(20.dp).clickable { vm.toggleNotePin(note.id) },
+                        tint = if (note.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f).clickable { editing = note }) {
                         Text(note.text, fontSize = 14.sp)
                         if (note.pinned) Text("مميزة", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                     }
-                    Text("🗑", fontSize = 16.sp, modifier = Modifier.clickable { vm.deleteNote(note.id) })
+                    androidx.compose.material3.Icon(
+                        androidx.compose.ui.res.painterResource(R.drawable.ic_trash), contentDescription = "حذف الملاحظة",
+                        modifier = Modifier.size(20.dp).clickable { vm.deleteNote(note.id) },
+                        tint = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
         }

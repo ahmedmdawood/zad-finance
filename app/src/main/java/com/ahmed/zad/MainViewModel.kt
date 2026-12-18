@@ -46,6 +46,10 @@ sealed class Overlay {
     object Notes : Overlay()
     data class MonthClose(val id: Long) : Overlay()
     object MonthCloses : Overlay()
+    object Secrets : Overlay()
+    object Gifts : Overlay()
+    object RawData : Overlay()
+    object WhatsNew : Overlay()
 }
 
 data class ZadNote(val id: Long, val text: String, val pinned: Boolean, val createdAt: Long)
@@ -130,6 +134,75 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         combine(remainingMonthBudgetPiasters, transactions) { remaining, _ ->
             dailyBudgetPiasters(remaining, daysLeftInMonth(java.time.ZonedDateTime.now()))
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    // ---------- Secrets ----------
+
+    private val _secretsUnlocked = MutableStateFlow(prefs.secretsUnlocked)
+    val secretsUnlocked: StateFlow<Boolean> = _secretsUnlocked
+
+    private val _foundSecrets = MutableStateFlow(decodeFoundSecrets(prefs.foundSecretsCsv))
+    val foundSecrets: StateFlow<Set<Int>> = _foundSecrets
+
+    private val _hintsLeft = MutableStateFlow(SECRET_HINTS_TOTAL - prefs.secretHintsUsed)
+    val hintsLeft: StateFlow<Int> = _hintsLeft
+
+    /** Typing the gate phrase unlocks the whole system; nothing secret answers before that. */
+    fun checkSecretGate(query: String): Boolean {
+        if (!isSecretGatePhrase(query)) return false
+        if (!_secretsUnlocked.value) {
+            prefs.secretsUnlocked = true
+            _secretsUnlocked.value = true
+        }
+        return true
+    }
+
+    /** Records a found secret; returns true only the first time. */
+    fun markSecretFound(id: Int): Boolean {
+        if (!_secretsUnlocked.value) return false
+        val current = _foundSecrets.value
+        if (id in current || id !in 1..SECRET_TOTAL) return false
+        val updated = current + id
+        _foundSecrets.value = updated
+        prefs.foundSecretsCsv = encodeFoundSecrets(updated)
+        return true
+    }
+
+    /** One hint per tap from the lifetime ten, never repeating a secret already found. */
+    fun takeSecretHint(): String? {
+        if (!_secretsUnlocked.value) return null
+        if (_hintsLeft.value <= 0) return null
+        val secret = nextSecretHint(_foundSecrets.value) ?: return null
+        prefs.secretHintsUsed = prefs.secretHintsUsed + 1
+        _hintsLeft.value = (SECRET_HINTS_TOTAL - prefs.secretHintsUsed).coerceAtLeast(0)
+        return secret.hint
+    }
+
+    /** The developer's special identity can be switched off again from settings. */
+    fun clearSpecialIdentity() {
+        prefs.isSpecialIdentity = false
+        _isSpecial.value = false
+    }
+
+    /** The home card's expenses window; the user's own pick is remembered across launches. */
+    private val _expenseRange = MutableStateFlow(storedExpenseRange())
+    internal val expenseRange: StateFlow<ExpenseRange> = _expenseRange
+
+    fun setExpenseRange(start: Long, end: Long) {
+        val normalized = normalizeRange(start, end)
+        prefs.expenseRangeStart = normalized.start
+        prefs.expenseRangeEnd = normalized.end
+        _expenseRange.value = normalized
+    }
+
+    private fun storedExpenseRange(): ExpenseRange {
+        val start = prefs.expenseRangeStart
+        val end = prefs.expenseRangeEnd
+        return if (start <= 0L || end <= 0L) lastDaysRange(30) else normalizeRange(start, end)
+    }
+
+    val expenseRangeTotal: StateFlow<Long> =
+        combine(transactions, expenseRange) { rows, range -> rangeExpenseTotal(rows, range) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
 
     /** Months closed by hand, newest first. Each keeps its comparison forever. */
     val monthCloses: StateFlow<List<MonthCloseEntity>> =
@@ -351,9 +424,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) { }
     }
 
+    /** Secret 12 counts five «قهوة» searches inside one day. */
+    fun noteCoffeeSearch() {
+        val today = java.time.LocalDate.now().toString()
+        if (prefs.coffeeSearchDay != today) {
+            prefs.coffeeSearchDay = today
+            prefs.coffeeSearchCount = 0
+        }
+        prefs.coffeeSearchCount = prefs.coffeeSearchCount + 1
+        if (prefs.coffeeSearchCount >= 5) markSecretFound(12)
+    }
+
+    /** Secret 8 counts three pull-downs at the top of the home list on the same day. */
+    fun noteHomePullDown(secretId: Int = 8) {
+        val today = java.time.LocalDate.now().toString()
+        if (prefs.pullDownDay != today) {
+            prefs.pullDownDay = today
+            prefs.pullDownCount = 0
+        }
+        prefs.pullDownCount = prefs.pullDownCount + 1
+        if (prefs.pullDownCount >= 3) markSecretFound(secretId)
+    }
+
+    /** Secret 21 counts five fast swipes inside the reports screen. */
+    fun noteReportsSwipe(secretId: Int = 21) {
+        prefs.reportsSwipeCount = prefs.reportsSwipeCount + 1
+        if (prefs.reportsSwipeCount >= 5) markSecretFound(secretId)
+    }
+
     fun addNote(text: String) {
         val t = text.trim()
         if (t.isEmpty()) return
+        // secret 49: a note that is nothing but three dots
+        if (t.replace(" ", "") == "...") markSecretFound(49)
         val now = System.currentTimeMillis()
         val list = _notes.value + ZadNote(now, t, false, now)
         _notes.value = list
@@ -752,6 +855,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             offerUndo("اتسجّلت الحركة") { dao.deleteTransaction(newId) }
+            // secrets 24 and 30 are save-time actions: they count here, after the row exists
+            if (piasters == 1L) markSecretFound(24)
+            runCatching {
+                val dayStart = java.time.ZonedDateTime.now().toLocalDate()
+                    .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                val today = dao.transactionsFlow().first().count { it.createdAt >= dayStart }
+                if (today >= 10) markSecretFound(30)
+            }
             checkBudgetAlert()
             closeOverlay()
         }
@@ -926,7 +1037,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteDebt(id: Long, result: (String?) -> Unit) = manage(result) { removeDebt(db, id); closeOverlay() }
 
     fun payDebt(debtId: Long, expression: String, accountId: Long?, paymentId: Long? = null, result: (String?) -> Unit = {}) =
-        manage(result) { saveDebtPayment(db, debtId, paymentId, expression, accountId); openOverlay(Overlay.DebtDetail(debtId)) }
+        manage(result) {
+            saveDebtPayment(db, debtId, paymentId, expression, accountId)
+            // secret 32 counts when a debt actually reaches zero, not when the form opens
+            if (dao.debtById(debtId)?.settled == true) markSecretFound(32)
+            openOverlay(Overlay.DebtDetail(debtId))
+        }
 
     fun deleteDebtPayment(id: Long, result: (String?) -> Unit) = manage(result) { removeDebtPayment(db, id) }
 
@@ -987,6 +1103,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         manage(result) {
             val obligation = dao.occurrenceById(id)?.obligationId
             saveOccurrencePayment(db, id, expression, accountId, edit)
+            // secret 35: every due obligation of this month is paid
+            runCatching {
+                val month = java.time.YearMonth.now()
+                val zone = java.time.ZoneId.systemDefault()
+                val pendingThisMonth = dao.occurrencesFlow().first().count { row ->
+                    row.status == "PENDING" &&
+                        java.time.YearMonth.from(java.time.Instant.ofEpochMilli(row.dueDate).atZone(zone)) == month
+                }
+                if (pendingThisMonth == 0) markSecretFound(35)
+            }
             if (obligation != null) openOverlay(Overlay.ObligationDetail(obligation)) else closeOverlay()
         }
 
@@ -1061,6 +1187,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             db.withTransaction {
                 if (dao.planById(planId)?.status != "ACTIVE") return@withTransaction
                 dao.insertAllocation(AllocationEntity(planId = planId, amountPiasters = piasters, expression = expression, kind = kind))
+            }
+            // secrets 36 and 38 are about plans the user actually built, so they count after the save
+            runCatching {
+                val plan = dao.planById(planId) ?: return@runCatching
+                val allocated = planAllocated(planId, dao.allocationsFlow().first())
+                if (plan.targetPiasters > 0 && allocated >= plan.targetPiasters) markSecretFound(36)
+                if (dao.plansFlow().first().count { it.status == "ACTIVE" } >= 5) markSecretFound(38)
             }
         }
     }

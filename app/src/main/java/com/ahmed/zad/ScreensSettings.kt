@@ -100,7 +100,7 @@ fun SettingsTab(vm: MainViewModel) {
     val trashItems by vm.trash.collectAsState()
 
     var newCategoryName by remember { mutableStateOf("") }
-    var newCategoryEmoji by remember { mutableStateOf("📦") }
+    var newCategoryIcon by remember { mutableStateOf("أخرى") }
     var csvMonthOffset by remember { mutableStateOf(0) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -182,6 +182,7 @@ fun SettingsTab(vm: MainViewModel) {
     ) {
         Spacer(Modifier.height(4.dp))
         Text("الإعدادات", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        SettingsVersionLine(vm)
 
         val crashFile = remember { java.io.File(context.filesDir, "last_crash.txt") }
         var crashText by remember { mutableStateOf(if (crashFile.exists()) runCatching { crashFile.readText() }.getOrDefault("") else "") }
@@ -392,7 +393,36 @@ fun SettingsTab(vm: MainViewModel) {
             WidgetPresetSettings(accountsList)
         }
 
-        SettingsGroup("إغلاق الشهر", "اقفل الفترة الحالية وابدأ فترة جديدة مع مقارنة محفوظة") {
+        SettingsGroup("الجديد في زاد", "كل اللي اتضاف واتصلح، واللي جاي") {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val (added, fixed, releases) = releaseCounts()
+                Text(
+                    "${arabicDigits(added.toString())} ميزة و${arabicDigits(fixed.toString())} تصليح في " +
+                        "${arabicDigits(releases.toString())} إصدارات.",
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                )
+                Button(onClick = { vm.openOverlay(Overlay.WhatsNew) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("افتح الجديد في زاد")
+                }
+            }
+        }
+
+        SettingsGroup("أسرار زاد", "خمسين سر مخبّى في البرنامج، وتلميحات محدودة") {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val found = vm.foundSecrets.collectAsState().value
+                val unlocked = vm.secretsUnlocked.collectAsState().value
+                Text(
+                    if (unlocked) "لقيت ${arabicDigits(found.size.toString())} من ${arabicDigits(SECRET_TOTAL.toString())}"
+                    else "لسه مقفولة — فيه جملة واحدة في بحث السجل بتفتحها.",
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                )
+                Button(onClick = { vm.openOverlay(Overlay.Secrets) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("افتح صفحة الأسرار")
+                }
+            }
+        }
+
+        SettingsGroup("إغلاق الشهر", "اقفل الفترة الحالية وابدأ فترة جديدة مع مقارنة محفوظة", titleModifier = secretTaps(vm, 40, 3)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "إغلاق الشهر يقفل الفترة الحالية ويبدأ فترة جديدة من دلوقتي، ويحفظ مقارنة بالفترة اللي قبلها: إيه اللي زاد وإيه الفئات الجديدة. الحركات القديمة بتفضل في السجل والتقارير زي ما هي.",
@@ -423,7 +453,7 @@ fun SettingsTab(vm: MainViewModel) {
                 budgets.forEach { budget ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.weight(1f)) {
-                            Text(categoryEmoji(budget.category) + " " + budget.category, fontSize = 14.sp, maxLines = 1)
+                            Text(budget.category, fontSize = 14.sp, maxLines = 1)
                             Text(
                                 "حد الشهر: " + formatMoney(budget.limitPiasters),
                                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -452,13 +482,31 @@ fun SettingsTab(vm: MainViewModel) {
                     customCategories.forEach { category -> CategoryManagementRow(vm, category) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = newCategoryEmoji,
-                        onValueChange = { newCategoryEmoji = it.takeLast(2) },
-                        modifier = Modifier.width(76.dp),
-                        placeholder = { Text("😀", fontSize = 13.sp) },
-                        singleLine = true,
-                    )
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.width(120.dp),
+                    ) {
+                        categoryPickerIcons.forEach { (key, icon) ->
+                            val selected = key == newCategoryIcon
+                            Box(
+                                Modifier
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                        else MaterialTheme.colorScheme.surfaceVariant,
+                                    )
+                                    .clickable { newCategoryIcon = key },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                androidx.compose.material3.Icon(
+                                    androidx.compose.ui.res.painterResource(icon), contentDescription = key,
+                                    modifier = Modifier.size(17.dp),
+                                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
                     Spacer(Modifier.width(8.dp))
                     OutlinedTextField(
                         value = newCategoryName,
@@ -470,9 +518,9 @@ fun SettingsTab(vm: MainViewModel) {
                 }
                 PressScaleButton(
                     onClick = {
-                        vm.addCategory(newCategoryName, newCategoryEmoji, "#5C6BC0")
+                        vm.addCategory(newCategoryName, newCategoryIcon, "#5C6BC0")
                         newCategoryName = ""
-                        newCategoryEmoji = "📦"
+                        newCategoryIcon = "أخرى"
                     },
                     enabled = newCategoryName.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
@@ -581,7 +629,14 @@ fun SettingsTab(vm: MainViewModel) {
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("⬇ تصدير الشهر المختار (Excel / CSV)") }
+                ) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.ui.res.painterResource(R.drawable.ic_download), contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("تصدير الشهر المختار (Excel / CSV)")
+                }
             }
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -627,7 +682,7 @@ fun SettingsTab(vm: MainViewModel) {
             }
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("الملاحظات", fontWeight = FontWeight.SemiBold)
-                Text("ملاحظاتك وتذكيراتك، والمميزة ⭐ تفضل فوق دايماً.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("ملاحظاتك وتذكيراتك، والمميزة تفضل فوق دايماً.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 PressScaleButton(onClick = { vm.openOverlay(Overlay.Notes) }, modifier = Modifier.fillMaxWidth()) { Text("فتح الملاحظات") }
             }
         }
@@ -680,6 +735,9 @@ fun AboutScreen(vm: MainViewModel) {
     val special by vm.isSpecial.collectAsState()
     var eggTaps by remember { mutableStateOf(0) }
     var showEgg by remember { mutableStateOf(false) }
+    var creditTaps by remember { mutableStateOf(0) }
+    var aboutVersionTaps by remember { mutableStateOf(0) }
+    var secretLine by remember { mutableStateOf<String?>(null) }
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -704,6 +762,7 @@ fun AboutScreen(vm: MainViewModel) {
                 .clickable {
                     eggTaps++
                     if (eggTaps >= 5) {
+                        vm.markSecretFound(41)
                         showEgg = true
                         eggTaps = 0
                     }
@@ -721,10 +780,14 @@ fun AboutScreen(vm: MainViewModel) {
                     fontSize = 15.sp,
                     color = MaterialTheme.colorScheme.onPrimary,
                 )
-                Text(
-                    "💰  📊  🎯",
-                    fontSize = 18.sp,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf(R.drawable.ic_coins, R.drawable.ic_chart, R.drawable.ic_target).forEach { icon ->
+                        androidx.compose.material3.Icon(
+                            androidx.compose.ui.res.painterResource(icon), contentDescription = null,
+                            modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    }
+                }
             }
         }
 
@@ -765,6 +828,10 @@ fun AboutScreen(vm: MainViewModel) {
                     Spacer(Modifier.padding(horizontal = 5.dp))
                     Text("أحمد داود", color = GoldColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
+                TextButton(
+                    onClick = { vm.clearSpecialIdentity() },
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) { Text("رجّع الاسم العادي", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
 
@@ -774,7 +841,27 @@ fun AboutScreen(vm: MainViewModel) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text("Created with care by ahmed dawood", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    "الإصدار " + arabicDigits(zadReleases.first().version),
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clickable {
+                        aboutVersionTaps++
+                        if (aboutVersionTaps >= 3) {
+                            aboutVersionTaps = 0
+                            if (vm.markSecretFound(43)) secretLine = "لقيت سر: بداية الحكاية."
+                        }
+                    },
+                )
+                Text(
+                    "Created with care by ahmed dawood", fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable {
+                        creditTaps++
+                        if (creditTaps >= 7) {
+                            creditTaps = 0
+                            if (vm.markSecretFound(42)) secretLine = "لقيت سر: من أول نسخة."
+                        }
+                    },
+                )
                 Text("EST. 2026", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -794,12 +881,15 @@ fun AboutScreen(vm: MainViewModel) {
         Spacer(Modifier.height(24.dp))
     }
 
+    secretLine?.let { line ->
+        SecretFoundBanner(line, modifier = Modifier.fillMaxWidth())
+    }
     if (showEgg) {
         EasterEggDialog(onClose = { showEgg = false })
     }
 }
 
-/** The hidden treat: a little rain of gold coins for whoever finds it. */
+/** The old secret, redrawn: dark card, gold coins, drawn sparkle, no emoji. */
 @Composable
 fun EasterEggDialog(onClose: () -> Unit) {
     val spin by rememberInfiniteTransition(label = "coins").animateFloat(
@@ -808,49 +898,52 @@ fun EasterEggDialog(onClose: () -> Unit) {
         animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing)),
         label = "coinfall",
     )
+    val gold = androidx.compose.ui.graphics.Color(0xFFC9A227)
     AlertDialog(
         onDismissRequest = onClose,
-        confirmButton = { PressScaleButton(onClick = onClose) { Text("❤") } },
-        title = { Text("🎉 انت لقيت السر!", fontWeight = FontWeight.Bold) },
+        containerColor = androidx.compose.ui.graphics.Color(0xFF0A0906),
+        confirmButton = { PressScaleButton(onClick = onClose) { Text("تمام", color = gold) } },
+        icon = {
+            androidx.compose.material3.Icon(
+                androidx.compose.ui.res.painterResource(com.ahmed.zad.R.drawable.ic_sparkle), contentDescription = null,
+                tint = gold, modifier = Modifier.size(26.dp),
+            )
+        },
+        title = { Text("انت لقيت السر", fontWeight = FontWeight.Bold, color = gold) },
         text = {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Canvas(Modifier.fillMaxWidth().height(140.dp)) {
-                    val gold = androidx.compose.ui.graphics.Color(0xFFC9A227)
+                Canvas(Modifier.fillMaxWidth().height(120.dp)) {
                     val deep = androidx.compose.ui.graphics.Color(0xFF8C6D1F)
                     for (i in 0 until 18) {
                         val frac = (i * 0.618034f) % 1f
                         val speed = 0.55f + (i % 5) * 0.11f
                         val y = ((spin * speed + i * 0.13f) % 1f) * size.height
                         val x = frac * size.width
-                        val r = 7f + (i % 3) * 3f
+                        val r = 6f + (i % 3) * 3f
                         drawCircle(deep, radius = r + 2f, center = androidx.compose.ui.geometry.Offset(x, y))
                         drawCircle(gold, radius = r, center = androidx.compose.ui.geometry.Offset(x, y))
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     "ده سر صغير مخباه ليك. كل قرش دهب بينزل هنا هو قرش هتوفره بإذن الله.",
-                    fontSize = 14.sp, lineHeight = 21.sp,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Created with care by ahmed dawood",
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp, lineHeight = 20.sp,
+                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f),
                 )
             }
         },
     )
 }
 
-
 /** One self-contained, accessible accordion row, closed until the user opens it. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun SettingsGroup(title: String, subtitle: String, openFromWidget: Boolean = false,
-                          onOpenedFromWidget: () -> Unit = {}, content: @Composable () -> Unit) {
+                          onOpenedFromWidget: () -> Unit = {}, titleModifier: Modifier = Modifier,
+                          content: @Composable () -> Unit) {
     var expanded by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(false) }
     val bringIntoView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     androidx.compose.runtime.LaunchedEffect(openFromWidget) {
@@ -866,7 +959,7 @@ private fun SettingsGroup(title: String, subtitle: String, openFromWidget: Boole
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = titleModifier)
                     Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
                 Text(if (expanded) "⌃" else "⌄", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
@@ -923,4 +1016,18 @@ private fun WidgetPresetSettings(accounts: List<AccountEntity>) {
         }) { Text("حفظ أزرار الودجت") }
         if (status.isNotBlank()) Text(status)
     }
+}
+
+/** The version line in Settings: seven taps open the night-gold secret. */
+@Composable
+private fun SettingsVersionLine(vm: MainViewModel) {
+    var taps by remember { mutableStateOf(0) }
+    Text(
+        "زاد " + arabicDigits(zadReleases.first().version),
+        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.clickable {
+            taps++
+            if (taps >= 7) { taps = 0; vm.markSecretFound(39) }
+        },
+    )
 }

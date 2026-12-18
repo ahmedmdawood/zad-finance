@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.sp
@@ -101,7 +103,13 @@ fun OnboardingScreen(vm: MainViewModel) {
             Spacer(Modifier.height(24.dp))
         }
         PressScaleButton(
-            onClick = { if (name.isNotBlank()) vm.completeOnboarding(name.trim(), theme) },
+            onClick = {
+                if (name.isNotBlank()) {
+                    val typed = name.trim()
+                    if (typed.replace(" ", "") == ".....") vm.markSecretFound(44)
+                    vm.completeOnboarding(typed, theme)
+                }
+            },
             enabled = name.isNotBlank(),
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(24.dp),
         ) { Text("يلا نبدأ", fontSize = 16.sp) }
@@ -126,8 +134,12 @@ fun HomeTab(vm: MainViewModel) {
     val searchQuery by vm.searchQuery.collectAsState()
     val filteredTransactions by vm.filteredTransactions.collectAsState()
 
+    val homeListState = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        state = homeListState,
+        modifier = Modifier.fillMaxSize()
+            .nestedScroll(rememberPullDownSecret(vm, homeListState))
+            .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
@@ -166,10 +178,10 @@ fun HomeTab(vm: MainViewModel) {
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("النهارده", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("النهارده", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = secretTaps(vm, 3, 3))
                     MoneyText(todaySpend, hidden, fontSize = 22, fontWeight = FontWeight.Bold)
                     remainingBudget?.let { remaining ->
-                        Row(modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.fillMaxWidth().then(secretLongPress(vm, 4))) {
                             Text(
                                 "المتبقي من ميزانيتك الشهرية",
                                 Modifier.weight(1f), fontSize = 13.sp,
@@ -243,7 +255,7 @@ fun HomeTab(vm: MainViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("تنبيه ميزانية", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("تنبيه ميزانية", fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = secretTaps(vm, 7, 3))
                         overBudget.forEach { (category, spent) ->
                             Text(
                                 "عدّيت ميزانية $category الشهر ده (${if (hidden) MASKED_MONEY else formatMoney(spent)})",
@@ -260,11 +272,11 @@ fun HomeTab(vm: MainViewModel) {
         }
 
         item {
-            Text("إجراءات سريعة", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text("إجراءات سريعة", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = secretLongPress(vm, 6))
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 QuickAction("دخل", Modifier.weight(1f)) { vm.openOverlay(Overlay.AddTransaction("INCOME")) }
-                QuickAction("مصروف", Modifier.weight(1f)) { vm.openOverlay(Overlay.AddTransaction("EXPENSE")) }
+                QuickAction("مصروف", Modifier.weight(1f), onLongClick = { vm.markSecretFound(28) }) { vm.openOverlay(Overlay.AddTransaction("EXPENSE")) }
                 QuickAction("تحويل", Modifier.weight(1f)) { vm.openOverlay(Overlay.AddTransaction("TRANSFER")) }
             }
             Spacer(Modifier.height(8.dp))
@@ -378,14 +390,20 @@ fun QuickActionGlyph(label: String, color: Color, modifier: Modifier = Modifier)
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun QuickAction(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun QuickAction(
+    label: String,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val tint = when (label) {
         "دخل" -> IncomeGreen
         "مصروف" -> ExpenseRed
         else -> MaterialTheme.colorScheme.onPrimary
     }
-    PressScaleButton(onClick = onClick, modifier = modifier) {
+    val content: @Composable () -> Unit = {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -395,6 +413,11 @@ fun QuickAction(label: String, modifier: Modifier = Modifier, onClick: () -> Uni
             Spacer(Modifier.height(4.dp))
             Text(label, fontSize = 12.sp, maxLines = 1)
         }
+    }
+    if (onLongClick != null) {
+        Box(modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)) { content() }
+    } else {
+        PressScaleButton(onClick = onClick, modifier = modifier) { content() }
     }
 }
 
@@ -449,14 +472,7 @@ fun TransactionRow(vm: MainViewModel, tx: TransactionEntity, accounts: List<Acco
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
-            val bubbleEmoji = when (tx.type) {
-                "EXPENSE" -> categoryEmoji(tx.category)
-                "INCOME" -> "💵"
-                "TRANSFER" -> "🔁"
-                "DEBT_GIVEN", "DEBT_COLLECTED", "DEBT_BORROWED", "DEBT_REPAID" -> "🤝"
-                "CARD_PURCHASE", "CARD_PAYMENT" -> "💳"
-                else -> "✨"
-            }
+            val bubbleIcon = transactionTypeIconRes(tx.type, tx.category)
             val bubbleTint = when (tx.type) {
                 "EXPENSE" -> ExpenseRed
                 "INCOME", "DEBT_COLLECTED", "DEBT_BORROWED" -> IncomeGreen
@@ -469,7 +485,12 @@ fun TransactionRow(vm: MainViewModel, tx: TransactionEntity, accounts: List<Acco
                     .clip(CircleShape)
                     .background(bubbleTint.copy(alpha = 0.14f)),
             ) {
-                Text(bubbleEmoji, fontSize = 17.sp)
+                Icon(
+                    androidx.compose.ui.res.painterResource(bubbleIcon),
+                    contentDescription = null,
+                    tint = bubbleTint,
+                    modifier = Modifier.size(20.dp),
+                )
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -482,7 +503,7 @@ fun TransactionRow(vm: MainViewModel, tx: TransactionEntity, accounts: List<Acco
                         append(label)
                         append(" · ")
                         append(accountName)
-                        if (toName != null) { append(" → "); append(toName) }
+                        if (toName != null) { append(" إلى "); append(toName) }
                     },
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -588,28 +609,33 @@ fun BankHeroCard(vm: MainViewModel, name: String, special: Boolean, hidden: Bool
     val message = remember(monthSpend, budgets, remainingBudget) {
         when {
             budgets.isNotEmpty() && remainingBudget != null && remainingBudget!! <= 0L ->
-                "الميزانية قربت تخلص بدري شوية.. خد نفس، بكرة يوم جديد 🌱"
+                "الميزانية قربت تخلص بدري شوية.. خد نفس، بكرة يوم جديد."
             budgets.isNotEmpty() && remainingBudget != null ->
-                "ميزانيتك في الأمان لحد دلوقتي، كمّل على البركة 💪"
+                "ميزانيتك في الأمان لحد دلوقتي، كمّل على البركة."
             monthSpend == 0L ->
-                "صفحة جديدة وشهر جديد.. يلا نكتبه صح من أوله ✨"
+                "صفحة جديدة وشهر جديد.. يلا نكتبه صح من أوله."
             else ->
-                "كل قرش بيتسجل هنا، ودي أول خطوة تتحكم في فلوسك 👌"
+                "كل قرش بيتسجل هنا، ودي أول خطوة تتحكم في فلوسك."
         }
     }
 
-    var flipped by remember { mutableStateOf(false) }
+    var step by remember { mutableStateOf(0) }
     var expanded by remember { mutableStateOf(false) }
+    var rangeEditing by remember { mutableStateOf(false) }
     val rotation by animateFloatAsState(
-        targetValue = if (flipped) 180f else 0f,
+        targetValue = heroRestRotation(step),
         animationSpec = tween(600),
         label = "heroFlip",
     )
+    // Once the card is past the half turn, the next face is the one facing the user.
+    val settled = kotlin.math.abs(rotation - heroRestRotation(step)) < 90f
+    val shownFace = if (settled) heroFace(step) else heroFace(step - 1)
+    val mirrored = (if (settled) heroRestRotation(step) else heroRestRotation(step - 1)) == 180f
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val collapsedHeight = (screenWidth - 32.dp) / 1.6f
     val cardHeight by animateDpAsState(
-        targetValue = if (expanded) collapsedHeight + 340.dp else collapsedHeight,
+        targetValue = if (expanded) collapsedHeight + 340.dp else if (rangeEditing) collapsedHeight + 210.dp else collapsedHeight,
         animationSpec = tween(500),
         label = "heroGrow",
     )
@@ -623,12 +649,23 @@ fun BankHeroCard(vm: MainViewModel, name: String, special: Boolean, hidden: Bool
                 cameraDistance = 12f * density
             },
     ) {
-        if (rotation <= 90f) {
+        if (shownFace == 2) {
+            // THIRD FACE: the expenses total for the saved window.
+            Box(Modifier.fillMaxSize().graphicsLayer { rotationY = if (mirrored) 180f else 0f }) {
+                HeroExpensesFace(
+                    vm, hidden,
+                    onFlip = { step += 1 },
+                    onEditingChange = { rangeEditing = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        } else if (shownFace == 0) {
             // FRONT: total picture, unchanged design.
+            Box(Modifier.fillMaxSize().graphicsLayer { rotationY = if (mirrored) 180f else 0f }) {
             HeroCardFrame(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
                     Row(Modifier.fillMaxWidth().padding(end = 42.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("زاد", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimary)
+                        Text("زاد", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimary, modifier = secretTapsStages(vm, listOf(3 to 1, 10 to 2)))
                         Spacer(Modifier.width(10.dp))
                         Row(
                             modifier = Modifier
@@ -641,7 +678,7 @@ fun BankHeroCard(vm: MainViewModel, name: String, special: Boolean, hidden: Bool
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = pinnedNotes.firstOrNull()?.text ?: "ثبّت ملاحظة تظهر هنا 📌",
+                                text = pinnedNotes.firstOrNull()?.text ?: "ثبّت ملاحظة تظهر هنا",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onPrimary.copy(alpha = if (pinnedNotes.isEmpty()) 0.6f else 0.9f),
                                 maxLines = 1,
@@ -664,6 +701,7 @@ fun BankHeroCard(vm: MainViewModel, name: String, special: Boolean, hidden: Bool
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.then(secretTaps(vm, 5, 5))) {
                         if (photo != null) {
                             Image(
                                 bitmap = photo, contentDescription = "صورتك",
@@ -680,6 +718,7 @@ fun BankHeroCard(vm: MainViewModel, name: String, special: Boolean, hidden: Bool
                                 Text(name.firstOrNull()?.toString() ?: "ز", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
                             }
                         }
+                        }
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -693,11 +732,11 @@ fun BankHeroCard(vm: MainViewModel, name: String, special: Boolean, hidden: Bool
                         }
                     }
                 }
-                HeroFlipButton(onClick = { flipped = true }, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp))
+                HeroFlipButton(onClick = { step += 1 }, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp))
                 if (showPinnedNotes && pinnedNotes.isNotEmpty()) {
                     AlertDialog(
                         onDismissRequest = { showPinnedNotes = false },
-                        title = { Text("الملاحظات المثبتة 📌") },
+                        title = { Text("الملاحظات المثبتة") },
                         text = {
                             Column(
                                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -717,9 +756,10 @@ fun BankHeroCard(vm: MainViewModel, name: String, special: Boolean, hidden: Bool
                     )
                 }
             }
+            }
         } else {
             // BACK: every account with its own balance.
-            Box(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }) {
+            Box(Modifier.fillMaxSize().graphicsLayer { rotationY = if (mirrored) 180f else 0f }) {
                 HeroCardFrame(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize().padding(18.dp)) {
                         Row(Modifier.fillMaxWidth().padding(end = 42.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -773,7 +813,7 @@ fun BankHeroCard(vm: MainViewModel, name: String, special: Boolean, hidden: Bool
                             }
                         }
                     }
-                    HeroFlipButton(onClick = { flipped = false; expanded = false }, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp))
+                    HeroFlipButton(onClick = { step += 1; expanded = false }, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp))
                 }
             }
         }
@@ -806,6 +846,9 @@ fun FullLogScreen(vm: MainViewModel) {
     var passwordAgain by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<TransactionEntity?>(null) }
+    var activating by remember { mutableStateOf(false) }
+    var secretBanner by remember { mutableStateOf<String?>(null) }
+    val foundSecrets by vm.foundSecrets.collectAsState()
     val shown = remember(transactions, accounts, query, logUnlocked) {
         if (query.isBlank()) transactions else {
             val amountMatches = moneySearchMatcher(query)
@@ -816,15 +859,61 @@ fun FullLogScreen(vm: MainViewModel) {
             }
         }
     }
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val logListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // secret 14: the user scrolled all the way to the oldest movement in the log
+    androidx.compose.runtime.LaunchedEffect(logListState, shown.size) {
+        androidx.compose.runtime.snapshotFlow {
+            val info = logListState.layoutInfo
+            (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
+        }.collect { (last, total) ->
+            if (shown.isNotEmpty() && total > 1 && last >= total - 1) vm.markSecretFound(14)
+        }
+    }
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+    LazyColumn(state = logListState, modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("السجل بالكامل", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("السجل بالكامل", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).then(secretTaps(vm, 11, 3)))
                 TextButton(onClick = { vm.closeOverlay() }) { Text("رجوع") }
             }
-            Text("التعديل والحذف والإخفاء من هنا. العمليات المخفية بتفضل محسوبة في الأرصدة.", fontSize = 12.sp)
-            OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("بحث في السجل") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Text("التعديل والحذف والإخفاء من هنا. العمليات المخفية بتفضل محسوبة في الأرصدة.", fontSize = 12.sp, modifier = secretTaps(vm, 16, 3))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { typed ->
+                    query = typed
+                    when {
+                        vm.checkSecretGate(typed) -> {
+                            query = ""
+                            secretBanner = null
+                            activating = true
+                        }
+                        isBirthdaySecret(typed) -> {
+                            val first = vm.markSecretFound(50)
+                            secretBanner = if (first) {
+                                "ماشي يعم انطر ابلاكاش بقا · سر ٥٠ من ٥٠ · عندك " +
+                                    "${arabicDigits(developerAge().toString())} سنة · " +
+                                    secretFiftyCounterLine(vm.foundSecrets.value.size)
+                            } else {
+                                "السر ده اتلقط قبل كده · عندك ${arabicDigits(developerAge().toString())} سنة"
+                            }
+                        }
+                        normalizeSecretInput(typed) == "كل حاجة" -> {
+                            vm.markSecretFound(9)
+                            secretBanner = "فيه عمليات مخفية محتاجة كلمة سر."
+                        }
+                        normalizeSecretInput(typed) == "قهوة" -> vm.noteCoffeeSearch()
+                        normalizeSecretInput(typed) == "فين فلوسي" -> {
+                            vm.markSecretFound(15)
+                            vm.closeOverlay()
+                            vm.setTab(ZadTab.HOME)
+                        }
+                        else -> secretBanner = null
+                    }
+                },
+                label = { Text("بحث في السجل") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
         }
+        secretBanner?.let { banner -> item { SecretFoundBanner(banner) } }
         if (query.isNotBlank()) item {
             Text(
                 "النتائج: ${arabicDigits(shown.size.toString())} من ${arabicDigits(transactions.size.toString())} حركة",
@@ -836,7 +925,7 @@ fun FullLogScreen(vm: MainViewModel) {
             if (tx.hidden && !logUnlocked) {
                 HiddenTransactionCard(onReveal = { password = ""; message = null; passwordAction = "unlock" })
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth().then(secretTaps(vm, 13, 7, holdId = 10))) {
                     TransactionRow(vm, tx, accounts, hidden, readOnly = true)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         TextButton(onClick = { vm.openOverlay(Overlay.AddTransaction(tx.type, tx.id)) }) { Text("تعديل") }
@@ -895,5 +984,12 @@ fun FullLogScreen(vm: MainViewModel) {
             }) { Text(if (creating) "حفظ وإخفاء" else "فتح") } },
             dismissButton = { TextButton(onClick = { passwordAction = null; pendingHide = null }) { Text("إلغاء") } },
         )
+    }
+    if (activating) {
+        SecretActivationOverlay(onDone = {
+            activating = false
+            vm.openOverlay(Overlay.Secrets)
+        })
+    }
     }
 }

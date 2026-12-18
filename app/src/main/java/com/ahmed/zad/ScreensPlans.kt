@@ -90,6 +90,7 @@ fun ObligationsTab(vm: MainViewModel) {
                             (if (overdue) "متأخر · " else "يستحق ") + dayLabel(occurrence.dueDate),
                             fontSize = 12.sp,
                             color = if (overdue) ExpenseRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = secretTaps(vm, 34, 3),
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
@@ -153,7 +154,7 @@ fun PlansTab(vm: MainViewModel) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(plan.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            Text(plan.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = secretTaps(vm, 37, 3))
                             Text(
                                 when (plan.status) {
                                     "PAUSED" -> "متوقفة"

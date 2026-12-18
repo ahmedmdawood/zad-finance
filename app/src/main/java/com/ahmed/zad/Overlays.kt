@@ -146,7 +146,20 @@ fun AddTransactionScreen(vm: MainViewModel, type: String, editId: Long? = null) 
 
     FormScaffold(title, onClose = { vm.closeOverlay() }) {
         VoiceAmountButton(enabled = voiceEnabled, onResult = { expression = it })
-        CalculatorAmountInput(value = expression, onValueChange = { expression = it }, label = "المبلغ")
+        CalculatorAmountInput(
+            value = expression,
+            onValueChange = { typed ->
+                expression = typed
+                // secrets 25, 26, 27 and 31 are the amount itself: typing it is the action
+                when (latinDigits(typed).replace(",", "").trim()) {
+                    "777" -> vm.markSecretFound(25)
+                    "1234" -> vm.markSecretFound(26)
+                    "500000" -> vm.markSecretFound(31)
+                    else -> if (typed.any { it in "+-*/×÷" } && typed.any { it.isDigit() }) vm.markSecretFound(27)
+                }
+            },
+            label = "المبلغ",
+        )
         if (type == "TRANSFER") {
             Text("من حساب", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             AccountChips(liquid, fromAccount) { fromAccount = it }
@@ -164,7 +177,7 @@ fun AddTransactionScreen(vm: MainViewModel, type: String, editId: Long? = null) 
         if (type == "EXPENSE") {
             Text("الفئة", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             CategoryChips(selected = category, categories = (EXPENSE_CATEGORIES + customCategories.map { it.name }).distinct(), onSelect = { category = it },
-                icon = { name -> customCategories.firstOrNull { it.name == name }?.icon ?: categoryEmoji(name) })
+                icon = { name -> categoryIconRes(name, customCategories.firstOrNull { it.name == name }?.icon) })
             budgets.firstOrNull { it.category == category }?.let { budget ->
                 val spent = vm.categorySpentThisMonth(category)
                 val candidate = try { evaluateToPiasters(expression).first } catch (e: EvalException) { 0L }
@@ -230,6 +243,7 @@ fun AddTransactionScreen(vm: MainViewModel, type: String, editId: Long? = null) 
             },
             modifier = Modifier.fillMaxWidth(),
             enabled = !saving,
+            onLongClick = { vm.markSecretFound(29) },
         ) { Text("حفظ") }
         if (liquid.isEmpty()) {
             Text("ضيف حساب الأول من تبويب الحسابات.", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)

@@ -553,10 +553,62 @@ class ZadPrefs(context: Context) {
         get() = prefs.getBoolean("quick_add", false)
         set(v) = prefs.edit().putBoolean("quick_add", v).apply()
 
+    /** Secrets stay locked until the gate phrase is typed in the log search. */
+    var secretsUnlocked: Boolean
+        get() = prefs.getBoolean("secrets_unlocked", false)
+        set(v) = prefs.edit().putBoolean("secrets_unlocked", v).apply()
+
+    /** Ids of the secrets already found, stored as CSV so they survive updates and reinstalls. */
+    var foundSecretsCsv: String
+        get() = prefs.getString("found_secrets", "") ?: ""
+        set(v) = prefs.edit().putString("found_secrets", v).apply()
+
+    /** Widget taps per secret, stored as "45:2,47:1" so a tap survives the widget rebuilding itself. */
+    var widgetSecretTaps: String
+        get() = prefs.getString("widget_secret_taps", "") ?: ""
+        set(v) = prefs.edit().putString("widget_secret_taps", v).apply()
+
+    /** Lifetime hint budget: it only ever goes down, and ten is the hard ceiling. */
+    var secretHintsUsed: Int
+        get() = prefs.getInt("secret_hints_used", 0).coerceIn(0, SECRET_HINTS_TOTAL)
+        set(v) = prefs.edit().putInt("secret_hints_used", v.coerceIn(0, SECRET_HINTS_TOTAL)).apply()
+
+    /** Saved window for the home card's expenses face; 0 means "the default last 30 days". */
+    var expenseRangeStart: Long
+        get() = prefs.getLong("expense_range_start", 0L)
+        set(v) = prefs.edit().putLong("expense_range_start", v).apply()
+
+    var expenseRangeEnd: Long
+        get() = prefs.getLong("expense_range_end", 0L)
+        set(v) = prefs.edit().putLong("expense_range_end", v).apply()
+
     /** Start of the current spending cycle after a manual month close; 0 means the plain calendar month. */
     var cycleStartMillis: Long
         get() = prefs.getLong("cycle_start", 0L)
         set(v) = prefs.edit().putLong("cycle_start", v).apply()
+
+    /** Secret 12: how many «قهوة» searches today, and which day they belong to. */
+    var coffeeSearchDay: String
+        get() = prefs.getString("coffee_day", "") ?: ""
+        set(v) = prefs.edit().putString("coffee_day", v).apply()
+
+    var coffeeSearchCount: Int
+        get() = prefs.getInt("coffee_count", 0)
+        set(v) = prefs.edit().putInt("coffee_count", v).apply()
+
+    /** Secret 8: pull-downs at the top of the home list today, and which day they belong to. */
+    var pullDownDay: String
+        get() = prefs.getString("pulldown_day", "") ?: ""
+        set(v) = prefs.edit().putString("pulldown_day", v).apply()
+
+    var pullDownCount: Int
+        get() = prefs.getInt("pulldown_count", 0)
+        set(v) = prefs.edit().putInt("pulldown_count", v).apply()
+
+    /** Secret 21: fast swipes counted inside the reports screen. */
+    var reportsSwipeCount: Int
+        get() = prefs.getInt("reports_swipe_count", 0)
+        set(v) = prefs.edit().putInt("reports_swipe_count", v).apply()
 
     var budgetAlertsEnabled: Boolean
         get() = prefs.getBoolean("budget_alerts", true)

@@ -18,6 +18,11 @@ import androidx.compose.ui.window.DialogProperties
 data class ZadReleaseNotes(val code: Long, val version: String, val items: List<String>)
 
 internal val zadReleaseNotes = listOf(
+    ZadReleaseNotes(21, "٢٫٠٫٩", listOf(
+        "كارت الرئيسية بقى ٣ أوجه: الكارت الرئيسي، حساباتك، وتوتال المصاريف.",
+        "وجه المصاريف بيعرض مصاريف فترة تختارها من جوه الكارت، والاختيار بيتحفظ.",
+        "الافتراضي آخر ٣٠ يوم، ولو الفترة فاضية بيقولك كده بدل ما يعرض صفر.",
+    )),
     ZadReleaseNotes(20, "٢٫٠٫٨", listOf(
         "زر «رجّع» خمس ثواني بعد أي حفظ أو تعديل أو حذف، في التطبيق ومن الإدخال السريع.",
         "تنبيه عند ٧٥٪ و٩٠٪ من ميزانية الشهر، مرة واحدة لكل عتبة.",

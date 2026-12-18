@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -45,6 +48,7 @@ import java.time.YearMonth
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChartsScreen(vm: MainViewModel) {
+    val chartsListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val series by vm.monthlyExpenseSeries.collectAsState()
     val topCategories by vm.topCategoriesThisMonth.collectAsState()
     val hidden by vm.privacyHidden.collectAsState()
@@ -52,7 +56,7 @@ fun ChartsScreen(vm: MainViewModel) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("التقارير", fontWeight = FontWeight.Bold) },
+                title = { Text("التقارير", fontWeight = FontWeight.Bold, modifier = secretTaps(vm, 22, 7)) },
                 navigationIcon = {
                     IconButton(onClick = { vm.closeOverlay() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
@@ -62,7 +66,10 @@ fun ChartsScreen(vm: MainViewModel) {
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+            state = chartsListState,
+            modifier = Modifier.fillMaxSize()
+                .nestedScroll(rememberFastSwipeSecret(vm))
+                .padding(padding).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item { Spacer(Modifier.height(4.dp)) }
@@ -73,7 +80,7 @@ fun ChartsScreen(vm: MainViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("مقارنة الشهور (مصاريف)", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("مقارنة الشهور (مصاريف)", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = secretTaps(vm, 17, 3))
                         val maxVal = series.maxOfOrNull { it.second } ?: 0L
                         if (maxVal <= 0) {
                             Text(
@@ -92,6 +99,7 @@ fun ChartsScreen(vm: MainViewModel) {
                                         Modifier.weight(1f).height(14.dp)
                                             .clip(RoundedCornerShape(7.dp))
                                             .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            .then(secretTaps(vm, 19, 5))
                                     ) {
                                         val fraction = value.toFloat() / maxVal.toFloat()
                                         Box(
@@ -117,7 +125,7 @@ fun ChartsScreen(vm: MainViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("أعلى الفئات هذا الشهر", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("أعلى الفئات هذا الشهر", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = secretTaps(vm, 20, 3, holdId = 18))
                         if (topCategories.isEmpty()) {
                             Text(
                                 "لا توجد مصاريف هذا الشهر بعد.",
@@ -127,8 +135,15 @@ fun ChartsScreen(vm: MainViewModel) {
                             val total = topCategories.sumOf { it.second }.coerceAtLeast(1)
                             topCategories.take(6).forEach { (category, value) ->
                                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Row {
-                                        Text(categoryEmoji(category) + " " + category, Modifier.weight(1f), fontSize = 13.sp)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        androidx.compose.material3.Icon(
+                                            androidx.compose.ui.res.painterResource(categoryIconRes(category)),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(category, Modifier.weight(1f), fontSize = 13.sp)
                                         Text(
                                             if (hidden) MASKED_MONEY else formatMoney(value),
                                             fontSize = 13.sp,
@@ -138,6 +153,7 @@ fun ChartsScreen(vm: MainViewModel) {
                                         Modifier.fillMaxWidth().height(8.dp)
                                             .clip(RoundedCornerShape(4.dp))
                                             .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            .then(secretLongPress(vm, 23))
                                     ) {
                                         Box(
                                             Modifier.fillMaxWidth(value.toFloat() / total.toFloat())

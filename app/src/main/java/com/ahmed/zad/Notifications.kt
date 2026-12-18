@@ -26,6 +26,11 @@ object ZadNotifications {
 
     const val ACTION_WEEKLY_DIGEST = "com.ahmed.zad.WEEKLY_DIGEST"
     const val ACTION_UNDO_QUICK = "com.ahmed.zad.UNDO_QUICK"
+
+    /** A tap on a widget element that counts towards a secret. */
+    const val ACTION_SECRET_TAP = "com.ahmed.zad.SECRET_TAP"
+    const val EXTRA_SECRET_ID = "secret_id"
+    const val EXTRA_SECRET_NEEDED = "secret_needed"
     const val EXTRA_TRANSACTION_ID = "transaction_id"
     const val EXTRA_OPEN_ADD_EXPENSE = "open_add_expense"
 
@@ -184,6 +189,19 @@ class ZadAlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         when (intent.action) {
+            ZadNotifications.ACTION_SECRET_TAP -> {
+                val id = intent.getIntExtra(ZadNotifications.EXTRA_SECRET_ID, 0)
+                val needed = intent.getIntExtra(ZadNotifications.EXTRA_SECRET_NEEDED, 3)
+                if (id in 1..SECRET_TOTAL) {
+                    val prefs = ZadPrefs(context.applicationContext)
+                    if (bumpWidgetSecretTap(prefs, id, needed)) {
+                        val pending = goAsync()
+                        ZadBackground.launch("widget-secret", pending) {
+                            try { BalanceWidgetProvider.refreshNow(context.applicationContext) } catch (e: Exception) { }
+                        }
+                    }
+                }
+            }
             BalanceWidgetProvider.DAY_CHANGED -> {
                 val pending = goAsync()
                 ZadBackground.launch("widget", pending) { BalanceWidgetProvider.refreshNow(context.applicationContext) }

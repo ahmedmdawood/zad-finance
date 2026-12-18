@@ -181,7 +181,7 @@ fun DebtsTab(vm: MainViewModel) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(debt.person, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            Text(debt.person, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = secretTaps(vm, 33, 3))
                             Text(
                                 if (debt.direction == "LENT") "لي عنده" else "عليا ليه",
                                 fontSize = 12.sp,
