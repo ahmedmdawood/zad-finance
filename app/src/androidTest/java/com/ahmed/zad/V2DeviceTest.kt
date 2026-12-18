@@ -116,11 +116,11 @@ class V2DeviceTest {
         compose.onNodeWithText("+1").assertExists()
         compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, evidence("home-pinned-strip.png").outputStream())
         compose.onNodeWithText("تاني ملاحظة مثبتة للاختبار").performClick()
-        compose.onNodeWithText("الملاحظات المثبتة 📌").assertExists()
+        compose.onNodeWithText("الملاحظات المثبتة").assertExists()
         compose.onNodeWithText("اول ملاحظة مثبتة للاختبار").assertExists()
         compose.onNodeWithText("فتح الملاحظات").assertExists()
         compose.onNodeWithText("إغلاق").performClick()
-        compose.onNodeWithText("الملاحظات المثبتة 📌").assertDoesNotExist()
+        compose.onNodeWithText("الملاحظات المثبتة").assertDoesNotExist()
     }
     @Test fun accountDeleteRetainsHistoryAndOtherTransferBalance() {
         val dao = ZadDatabase.get(app).dao()
