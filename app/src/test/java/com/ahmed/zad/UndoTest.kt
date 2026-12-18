@@ -67,6 +67,9 @@ class UndoTest {
         pumpUntil("the delete to land") { runBlocking { dao.transactionById(txId)?.deletedAt } != null }
         assertFalse("a deleted movement leaves the visible ledger", txId in visibleIds(dao))
 
+        // The row is written inside the delete transaction and the offer is posted after it
+        // commits, so the row can be visible a moment before the offer exists: wait for it.
+        pumpUntil("the undo offer to appear") { vm.undo.value != null }
         val offer = vm.undo.value
         assertNotNull("deleting must offer an undo", offer)
         assertEquals("اتحذفت الحركة", offer!!.label)
@@ -88,6 +91,7 @@ class UndoTest {
 
         vm.deleteTransaction(txId)
         pumpUntil("the delete to land") { runBlocking { dao.transactionById(txId)?.deletedAt } != null }
+        pumpUntil("the undo offer to appear") { vm.undo.value != null }
 
         vm.dismissUndo()
         assertNull("dismissing clears the offer", vm.undo.value)
