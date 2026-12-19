@@ -30,7 +30,19 @@ class V2DeviceTest {
         app.deleteDatabase("zad.db")
         File(app.filesDir, "notes.json").delete()
         app.getSharedPreferences("zad_prefs", 0).edit().clear().commit()
-        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(app.packageName, android.Manifest.permission.READ_MEDIA_IMAGES)
+        // UiAutomation.grantRuntimePermission only exists from API 28; on Android 8
+        // the same grant goes through the shell, which keeps the oldest leg of the
+        // test matrix usable.
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            instrumentation.uiAutomation.grantRuntimePermission(
+                app.packageName, android.Manifest.permission.READ_MEDIA_IMAGES,
+            )
+        } else {
+            instrumentation.uiAutomation
+                .executeShellCommand("pm grant ${app.packageName} android.permission.READ_EXTERNAL_STORAGE")
+                .close()
+        }
     }
     @After fun closeDb() { ZadDatabase.closeInstance() }
 
