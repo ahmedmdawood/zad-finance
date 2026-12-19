@@ -9,6 +9,11 @@ android {
     namespace = "com.ahmed.zad"
     compileSdk = 35
 
+    // Instrumented tests normally run against the debug build. Pass
+    // -PzadTestBuildType=release to run the same device tests against the
+    // R8-minified release build, which is where a missing keep rule shows up.
+    testBuildType = (project.findProperty("zadTestBuildType") as String?) ?: "debug"
+
     signingConfigs {
         if (System.getenv("ZAD_KEYSTORE_FILE") != null) {
             create("zadRelease") {
@@ -40,7 +45,8 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName(if (System.getenv("ZAD_KEYSTORE_FILE") != null) "zadRelease" else "debug")
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -61,9 +67,19 @@ android {
 
     testOptions { unitTests.isIncludeAndroidResources = true }
 
+    sourceSets {
+        // The exported Room schemas are read by MigrationTestHelper from assets.
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    }
+
     buildFeatures {
         compose = true
     }
+}
+
+ksp {
+    // Write the Room schema JSON into the repository so migrations can be tested.
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -72,6 +88,8 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation("androidx.room:room-testing:2.6.1")
     testImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("androidx.compose.ui:ui-test-junit4")

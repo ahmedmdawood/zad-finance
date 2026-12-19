@@ -50,15 +50,16 @@ sealed class Overlay {
     object Gifts : Overlay()
     object RawData : Overlay()
     object WhatsNew : Overlay()
+    object CrashReport : Overlay()
 }
 
 data class ZadNote(val id: Long, val text: String, val pinned: Boolean, val createdAt: Long)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val prefs = ZadPrefs(app)
-    private val db = ZadDatabase.get(app)
-    private val dao = db.dao()
+    internal val prefs = ZadPrefs(app)
+    internal val db = ZadDatabase.get(app)
+    internal val dao = db.dao()
 
     /** False until the first database read finished, so the UI never shows zeros that are only the empty initial value. */
     val dataReady: StateFlow<Boolean> =
@@ -91,7 +92,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val customCategories: StateFlow<List<CategoryEntity>> =
         dao.categoriesFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _searchQuery = MutableStateFlow("")
+    internal val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery
 
     fun setSearchQuery(query: String) {
@@ -137,13 +138,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Secrets ----------
 
-    private val _secretsUnlocked = MutableStateFlow(prefs.secretsUnlocked)
+    internal val _secretsUnlocked = MutableStateFlow(prefs.secretsUnlocked)
     val secretsUnlocked: StateFlow<Boolean> = _secretsUnlocked
 
-    private val _foundSecrets = MutableStateFlow(decodeFoundSecrets(prefs.foundSecretsCsv))
+    internal val _foundSecrets = MutableStateFlow(decodeFoundSecrets(prefs.foundSecretsCsv))
     val foundSecrets: StateFlow<Set<Int>> = _foundSecrets
 
-    private val _hintsLeft = MutableStateFlow(SECRET_HINTS_TOTAL - prefs.secretHintsUsed)
+    internal val _hintsLeft = MutableStateFlow(SECRET_HINTS_TOTAL - prefs.secretHintsUsed)
     val hintsLeft: StateFlow<Int> = _hintsLeft
 
     /** Typing the gate phrase unlocks the whole system; nothing secret answers before that. */
@@ -184,7 +185,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The home card's expenses window; the user's own pick is remembered across launches. */
-    private val _expenseRange = MutableStateFlow(storedExpenseRange())
+    internal val _expenseRange = MutableStateFlow(storedExpenseRange())
     internal val expenseRange: StateFlow<ExpenseRange> = _expenseRange
 
     fun setExpenseRange(start: Long, end: Long) {
@@ -194,7 +195,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _expenseRange.value = normalized
     }
 
-    private fun storedExpenseRange(): ExpenseRange {
+    internal fun storedExpenseRange(): ExpenseRange {
         val start = prefs.expenseRangeStart
         val end = prefs.expenseRangeEnd
         return if (start <= 0L || end <= 0L) lastDaysRange(30) else normalizeRange(start, end)
@@ -286,7 +287,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val trash: StateFlow<List<TransactionEntity>> =
         dao.trashFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private fun manage(onResult: (String?) -> Unit, work: suspend () -> Unit) {
+    internal fun manage(onResult: (String?) -> Unit, work: suspend () -> Unit) {
         viewModelScope.launch {
             try { work(); onResult(null) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -329,7 +330,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Removes receipt files no transaction (including trash) points to. Skips files newer than a day. */
-    private fun sweepOrphanReceipts() {
+    internal fun sweepOrphanReceipts() {
         viewModelScope.launch {
             try {
                 val referenced = dao.allReceiptPaths().toSet()
@@ -351,15 +352,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         sweepOrphanReceipts()
     }
 
-    private val _userName = MutableStateFlow(prefs.userName)
+    internal val _userName = MutableStateFlow(prefs.userName)
     val userName: StateFlow<String> = _userName
 
-    private val _isSpecial = MutableStateFlow(prefs.isSpecialIdentity)
+    internal val _isSpecial = MutableStateFlow(prefs.isSpecialIdentity)
     val isSpecial: StateFlow<Boolean> = _isSpecial
 
-    private val _userPhotoSet = MutableStateFlow(prefs.userPhotoSet)
+    internal val _userPhotoSet = MutableStateFlow(prefs.userPhotoSet)
     val userPhotoSet: StateFlow<Boolean> = _userPhotoSet
-    private val _userPhotoRevision = MutableStateFlow(0L)
+    internal val _userPhotoRevision = MutableStateFlow(0L)
     val userPhotoRevision: StateFlow<Long> = _userPhotoRevision
 
     fun saveUserPhoto(stream: java.io.InputStream?) {
@@ -391,12 +392,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _userPhotoSet.value = false
     }
 
-    private val _notes = MutableStateFlow(loadNotes())
+    internal val _notes = MutableStateFlow(loadNotes())
     val notes: StateFlow<List<ZadNote>> = _notes
 
-    private fun notesFile() = getApplication<Application>().filesDir.resolve("notes.json")
+    internal fun notesFile() = getApplication<Application>().filesDir.resolve("notes.json")
 
-    private fun loadNotes(): List<ZadNote> {
+    internal fun loadNotes(): List<ZadNote> {
         return try {
             val file = notesFile()
             if (!file.exists()) return emptyList()
@@ -408,7 +409,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) { emptyList() }
     }
 
-    private fun persistNotes(list: List<ZadNote>) {
+    internal fun persistNotes(list: List<ZadNote>) {
         try {
             val arr = org.json.JSONArray()
             list.forEach { n ->
@@ -483,10 +484,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         persistNotes(list)
     }
 
-    private val _themeId = MutableStateFlow(prefs.themeId)
+    internal val _themeId = MutableStateFlow(prefs.themeId)
     val themeId: StateFlow<String> = _themeId
 
-    private val _darkOverride = MutableStateFlow(prefs.darkOverride)
+    internal val _darkOverride = MutableStateFlow(prefs.darkOverride)
     val darkOverride: StateFlow<Int> = _darkOverride
 
     fun setDarkOverride(value: Int) {
@@ -495,16 +496,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         BalanceWidgetProvider.refresh(getApplication())
     }
 
-    private val _privacyHidden = MutableStateFlow(prefs.privacyHidden)
+    internal val _privacyHidden = MutableStateFlow(prefs.privacyHidden)
     val privacyHidden: StateFlow<Boolean> = _privacyHidden
 
-    private val _hasPassword = MutableStateFlow(prefs.hasPassword)
+    internal val _hasPassword = MutableStateFlow(prefs.hasPassword)
     val hasPassword: StateFlow<Boolean> = _hasPassword
 
-    private val _expectedSalary = MutableStateFlow(prefs.expectedSalaryExpression)
+    internal val _expectedSalary = MutableStateFlow(prefs.expectedSalaryExpression)
     val expectedSalary: StateFlow<String> = _expectedSalary
 
-    private val _customAccountTypes = MutableStateFlow(prefs.customAccountTypes)
+    internal val _customAccountTypes = MutableStateFlow(prefs.customAccountTypes)
     val customAccountTypes: StateFlow<List<String>> = _customAccountTypes
 
     fun addCustomAccountType(name: String) {
@@ -534,7 +535,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _customAccountTypes.value = next
     }
 
-    private val _voiceEnabled = MutableStateFlow(prefs.voiceEntryEnabled)
+    internal val _voiceEnabled = MutableStateFlow(prefs.voiceEntryEnabled)
     val voiceEnabled: StateFlow<Boolean> = _voiceEnabled
 
     fun setVoiceEnabled(enabled: Boolean) {
@@ -542,10 +543,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _voiceEnabled.value = enabled
     }
 
-    private val _appLockEnabled = MutableStateFlow(prefs.appLockEnabled)
+    internal val _appLockEnabled = MutableStateFlow(prefs.appLockEnabled)
     val appLockEnabled: StateFlow<Boolean> = _appLockEnabled
 
-    private val _appUnlocked = MutableStateFlow(!prefs.appLockEnabled)
+    internal val _appUnlocked = MutableStateFlow(!prefs.appLockEnabled)
     val appUnlocked: StateFlow<Boolean> = _appUnlocked
 
     fun setAppLockEnabled(enabled: Boolean) {
@@ -565,7 +566,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _appUnlocked.value = true
     }
 
-    private val _quickAddEnabled = MutableStateFlow(prefs.quickAddEnabled)
+    internal val _quickAddEnabled = MutableStateFlow(prefs.quickAddEnabled)
     val quickAddEnabled: StateFlow<Boolean> = _quickAddEnabled
 
     fun setQuickAddEnabled(enabled: Boolean) {
@@ -574,7 +575,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ZadNotifications.showQuickAdd(getApplication(), enabled)
     }
 
-    private val _weeklyDigestEnabled = MutableStateFlow(prefs.weeklyDigestEnabled)
+    internal val _weeklyDigestEnabled = MutableStateFlow(prefs.weeklyDigestEnabled)
     val weeklyDigestEnabled: StateFlow<Boolean> = _weeklyDigestEnabled
 
     fun setWeeklyDigestEnabled(enabled: Boolean) {
@@ -584,10 +585,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         else ZadNotifications.cancelWeeklyDigest(getApplication())
     }
 
-    private val _dailyReminderEnabled = MutableStateFlow(prefs.dailyReminderEnabled)
+    internal val _dailyReminderEnabled = MutableStateFlow(prefs.dailyReminderEnabled)
     val dailyReminderEnabled: StateFlow<Boolean> = _dailyReminderEnabled
 
-    private val _reminderIntervalHours = MutableStateFlow(prefs.reminderIntervalHours)
+    internal val _reminderIntervalHours = MutableStateFlow(prefs.reminderIntervalHours)
     val reminderIntervalHours: StateFlow<Int> = _reminderIntervalHours
 
     fun setExpenseReminder(enabled: Boolean, intervalHours: Int) {
@@ -599,7 +600,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ExpenseReminders.sync(getApplication(), replaceAlarm = true)
     }
 
-    private val _smsParsingEnabled = MutableStateFlow(prefs.smsParsingEnabled)
+    internal val _smsParsingEnabled = MutableStateFlow(prefs.smsParsingEnabled)
     val smsParsingEnabled: StateFlow<Boolean> = _smsParsingEnabled
 
     fun setSmsParsing(enabled: Boolean, accountId: Long) {
@@ -610,7 +611,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun smsDefaultAccountId(): Long = prefs.smsDefaultAccountId
 
-    private val _projectionDismissed = MutableStateFlow(prefs.projectionDismissed)
+    internal val _projectionDismissed = MutableStateFlow(prefs.projectionDismissed)
     val projectionDismissed: StateFlow<Boolean> = _projectionDismissed
 
     fun dismissProjection() {
@@ -618,28 +619,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _projectionDismissed.value = true
     }
 
-    private val _unlocked = MutableStateFlow(false)
+    internal val _unlocked = MutableStateFlow(false)
 
     /** Session unlock for the password-protected hidden rows in the full log. */
-    private val _logUnlocked = MutableStateFlow(false)
+    internal val _logUnlocked = MutableStateFlow(false)
     val logUnlocked: StateFlow<Boolean> = _logUnlocked
 
-    private val _tab = MutableStateFlow(ZadTab.HOME)
+    internal val _tab = MutableStateFlow(ZadTab.HOME)
     val tab: StateFlow<ZadTab> = _tab
 
-    private val _overlay = MutableStateFlow<Overlay>(Overlay.None)
+    internal val _overlay = MutableStateFlow<Overlay>(Overlay.None)
     val overlay: StateFlow<Overlay> = _overlay
 
-    private val _needsPasswordPrompt = MutableStateFlow(false)
+    internal val _needsPasswordPrompt = MutableStateFlow(false)
     val needsPasswordPrompt: StateFlow<Boolean> = _needsPasswordPrompt
 
-    private val releaseVersionInfo by lazy {
+    internal val releaseVersionInfo by lazy {
         val app = getApplication<Application>()
         val pkg = app.packageManager.getPackageInfo(app.packageName, 0)
         androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(pkg) to (pkg.firstInstallTime < pkg.lastUpdateTime)
     }
 
-    private val _whatsNew = MutableStateFlow<List<ZadReleaseNotes>?>(null)
+    internal val _whatsNew = MutableStateFlow<List<ZadReleaseNotes>?>(null)
     val whatsNew: StateFlow<List<ZadReleaseNotes>?> = _whatsNew
 
     fun maybeShowWhatsNew() {
@@ -720,7 +721,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun setHidden(hidden: Boolean) {
+    internal fun setHidden(hidden: Boolean) {
         prefs.privacyHidden = hidden
         _privacyHidden.value = hidden
         ExpenseReminders.sync(getApplication(), replaceAlarm = true)
@@ -735,7 +736,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Shared password check with lockout; changes no UI state by itself. */
-    private fun checkPassword(password: String): UnlockResult {
+    internal fun checkPassword(password: String): UnlockResult {
         val now = System.currentTimeMillis()
         val lockout = prefs.lockoutUntil
         if (now < lockout) return UnlockResult.Locked((lockout - now) / 1000 + 1)
@@ -803,537 +804,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- finance actions ----------
 
-    fun addAccount(name: String, type: String, openingExpression: String, creditLimitExpression: String?) {
-        viewModelScope.launch {
-            val (piasters, _) = evaluateToPiasters(openingExpression)
-            var limit: Long? = null
-            if (type == "CREDIT" && !creditLimitExpression.isNullOrBlank()) {
-                val (limitPiasters, _) = evaluateToPiasters(creditLimitExpression)
-                require(limitPiasters >= 0) { "limit" }
-                limit = limitPiasters
-            }
-            dao.insertAccount(
-                AccountEntity(
-                    name = name,
-                    type = type,
-                    openingPiasters = if (type == "CREDIT") 0L else piasters,
-                    openingExpression = if (type == "CREDIT") null else openingExpression,
-                    creditLimitPiasters = limit,
-                    creditLimitExpression = if (type == "CREDIT") creditLimitExpression else null,
-                )
-            )
-            closeOverlay()
-        }
-    }
-
-    fun addTransaction(
-        type: String,
-        expression: String,
-        accountId: Long,
-        toAccountId: Long?,
-        note: String,
-        planId: Long? = null,
-        category: String = "أخرى",
-        receiptPath: String? = null,
-    ) {
-        viewModelScope.launch {
-            val (piasters, _) = evaluateToPiasters(expression)
-            val newId = db.withTransaction {
-                val linkedPlan = planId?.takeIf { type == "EXPENSE" && dao.planById(it) != null }
-                dao.insertTransaction(
-                    TransactionEntity(
-                        type = type,
-                        amountPiasters = piasters,
-                        amountExpression = expression,
-                        accountId = accountId,
-                        toAccountId = toAccountId,
-                        planId = linkedPlan,
-                        category = if (type == "EXPENSE") category else "أخرى",
-                        receiptPath = if (type == "EXPENSE") receiptPath else null,
-                        note = note,
-                    )
-                )
-            }
-            offerUndo("اتسجّلت الحركة") { dao.deleteTransaction(newId) }
-            // secrets 24 and 30 are save-time actions: they count here, after the row exists
-            if (piasters == 1L) markSecretFound(24)
-            runCatching {
-                val dayStart = java.time.ZonedDateTime.now().toLocalDate()
-                    .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                val today = dao.transactionsFlow().first().count { it.createdAt >= dayStart }
-                if (today >= 10) markSecretFound(30)
-            }
-            checkBudgetAlert()
-            closeOverlay()
-        }
-    }
-
-    fun setBudget(category: String, expression: String) {
-        viewModelScope.launch {
-            val (piasters, _) = evaluateToPiasters(expression)
-            dao.insertBudget(BudgetEntity(category = category, limitPiasters = piasters, expression = expression))
-        }
-    }
-
-    fun clearBudget(category: String) {
-        viewModelScope.launch { dao.deleteBudget(category) }
-    }
-
-    /** This calendar month's spend in one category. */
-    fun categorySpentThisMonth(category: String): Long {
-        val monthStart = monthStartForCycle()
-        var total = 0L
-        for (t in transactions.value) {
-            if (t.type == "EXPENSE" && t.category == category && t.createdAt >= monthStart) {
-                total = Math.addExact(total, t.amountPiasters)
-            }
-        }
-        return total
-    }
-
-    /** Categories whose monthly spend reached or passed the budget. */
-    fun overBudgetCategories(): List<Pair<String, Long>> =
-        budgets.value.mapNotNull { budget ->
-            val spent = categorySpentThisMonth(budget.category)
-            if (spent >= budget.limitPiasters && budget.limitPiasters > 0) budget.category to spent else null
-        }
-
-    /**
-     * Soft delete: the transaction moves to the 30-day trash and can be restored.
-     * Linked state (salary confirmations, paid occurrences) reverts immediately.
-     */
-    fun deleteTransaction(id: Long) {
-        viewModelScope.launch {
-            val occurrenceBefore = dao.occurrenceByTransaction(id)
-            db.withTransaction {
-                removeCashMovementKeepingDebtWhenPrincipal(dao, id)
-                dao.deleteSalaryConfirmationByTransaction(id)
-                val occurrence = dao.occurrenceByTransaction(id)
-                if (occurrence != null) {
-                    dao.updateOccurrence(
-                        occurrence.copy(status = "PENDING", paidTransactionId = null, paidAmountPiasters = null)
-                    )
-                }
-                dao.softDeleteTransaction(id, System.currentTimeMillis())
-            }
-            offerUndo("اتحذفت الحركة") {
-                dao.restoreTransaction(id)
-                occurrenceBefore?.let { dao.updateOccurrence(it) }
-            }
-        }
-    }
-
-    /** Update every editable field of one transaction from the edit form. */
-    fun updateTransaction(
-        id: Long,
-        type: String,
-        expression: String,
-        accountId: Long,
-        toAccountId: Long?,
-        note: String,
-        planId: Long? = null,
-        category: String = "أخرى",
-        receiptPath: String? = null,
-        keepReceipt: Boolean = false,
-        createdAt: Long? = null,
-        onResult: (String?) -> Unit = {},
-    ) = manage(onResult) {
-        val (piasters, _) = evaluateToPiasters(expression)
-        val before = dao.transactionById(id) ?: throw IllegalArgumentException("الحركة مش موجودة")
-        val receipts = db.withTransaction {
-            val existing = dao.transactionById(id) ?: return@withTransaction null
-            val linkedPlan = planId?.takeIf { type == "EXPENSE" && dao.planById(it) != null }
-            // Keep the current receipt when the user did not touch it.
-            val newReceipt = if (type == "EXPENSE") (if (keepReceipt) existing.receiptPath else receiptPath) else null
-            val changed = existing.copy(
-                    type = type,
-                    amountPiasters = piasters,
-                    amountExpression = expression,
-                    accountId = accountId,
-                    toAccountId = toAccountId,
-                    planId = linkedPlan,
-                    category = if (type == "EXPENSE") category else "أخرى",
-                    receiptPath = newReceipt,
-                    note = note,
-                    createdAt = createdAt ?: existing.createdAt,
-            )
-            dao.salaryByTransaction(id)?.let { salary ->
-                val month = YearMonth.from(Instant.ofEpochMilli(changed.createdAt).atZone(ZoneId.systemDefault())).toString()
-                require(dao.salaryByMonth(month)?.transactionId.let { it == null || it == id }) { "فيه مرتب متسجّل للشهر ده بالفعل" }
-                dao.deleteSalaryConfirmationByTransaction(id)
-                dao.insertSalaryConfirmation(salary.copy(monthKey = month, amountPiasters = piasters, expression = expression))
-            }
-            syncEditedCashMovement(dao, changed)
-            dao.updateTransaction(changed)
-            existing.receiptPath to newReceipt
-        } ?: throw IllegalArgumentException("الحركة مش موجودة")
-        val (oldReceipt, newReceipt) = receipts
-        if (oldReceipt != null && oldReceipt != newReceipt) {
-            withContext(Dispatchers.IO) { try { java.io.File(oldReceipt).delete() } catch (e: Exception) { } }
-        }
-        offerUndo("اتعدّلت الحركة") { dao.updateTransaction(before) }
-        checkBudgetAlert()
-        closeOverlay()
-    }
-
-    fun setTransactionHidden(id: Long, hidden: Boolean) {
-        if (hidden) _logUnlocked.value = false
-        viewModelScope.launch {
-            dao.setTransactionHidden(id, hidden)
-            offerUndo(if (hidden) "اتخفت الحركة" else "الحركة رجعت ظاهرة") { dao.setTransactionHidden(id, !hidden) }
-        }
-    }
-
-    fun updateAccount(id: Long, name: String, type: String, openingExpression: String, creditLimitExpression: String?) {
-        viewModelScope.launch {
-            val existing = accounts.value.firstOrNull { it.id == id } ?: return@launch
-            val (piasters, _) = evaluateToPiasters(openingExpression)
-            var limit: Long? = null
-            if (type == "CREDIT" && !creditLimitExpression.isNullOrBlank()) {
-                val (limitPiasters, _) = evaluateToPiasters(creditLimitExpression)
-                limit = limitPiasters
-            }
-            dao.updateAccount(
-                existing.copy(
-                    name = name,
-                    type = type,
-                    openingPiasters = if (type == "CREDIT") 0L else piasters,
-                    openingExpression = if (type == "CREDIT") null else openingExpression,
-                    creditLimitPiasters = limit,
-                    creditLimitExpression = if (type == "CREDIT") creditLimitExpression else null,
-                )
-            )
-            closeOverlay()
-        }
-    }
-
-    /** Removes the account from balances while preserving the audit trail and transfer counterparts. */
-    fun deleteAccount(id: Long) {
-        viewModelScope.launch {
-            dao.deleteAccount(id)
-        }
-    }
-
-    /** Hard delete from the trash, also removing any stored receipt photo. */
-    fun deleteTransactionForever(id: Long) {
-        viewModelScope.launch {
-            val row = dao.transactionById(id)
-            dao.deleteTransaction(id)
-            val path = row?.receiptPath
-            if (path != null) {
-                withContext(Dispatchers.IO) { try { java.io.File(path).delete() } catch (e: Exception) { } }
-            }
-            row?.let { saved -> offerUndo("اتحذفت نهائيًا") { dao.insertTransaction(saved) } }
-        }
-    }
-
-
-    fun addDebt(person: String, direction: String, expression: String, accountId: Long?, result: (String?) -> Unit = {}) =
-        manage(result) { addDebtAndLink(db, person, direction, expression, accountId); closeOverlay() }
-
-    fun editDebt(id: Long, person: String, direction: String, expression: String, result: (String?) -> Unit) =
-        manage(result) { changeDebt(db, id, person, direction, expression); openOverlay(Overlay.DebtDetail(id)) }
-
-    fun deleteDebt(id: Long, result: (String?) -> Unit) = manage(result) { removeDebt(db, id); closeOverlay() }
-
-    fun payDebt(debtId: Long, expression: String, accountId: Long?, paymentId: Long? = null, result: (String?) -> Unit = {}) =
-        manage(result) {
-            saveDebtPayment(db, debtId, paymentId, expression, accountId)
-            // secret 32 counts when a debt actually reaches zero, not when the form opens
-            if (dao.debtById(debtId)?.settled == true) markSecretFound(32)
-            openOverlay(Overlay.DebtDetail(debtId))
-        }
-
-    fun deleteDebtPayment(id: Long, result: (String?) -> Unit) = manage(result) { removeDebtPayment(db, id) }
-
     fun currentMonthKey(): String = YearMonth.now().toString()
 
     fun salaryConfirmedThisMonth(): Boolean =
         salaryConfirmations.value.any { it.monthKey == currentMonthKey() }
 
     /** Idempotent per month: a confirmation record with the month key prevents duplicates. */
-    fun confirmSalary(accountId: Long, expression: String) {
-        viewModelScope.launch {
-            if (salaryConfirmedThisMonth()) return@launch
-            val (piasters, _) = evaluateToPiasters(expression)
-            db.withTransaction {
-                val txId = dao.insertTransaction(
-                    TransactionEntity(
-                        type = "INCOME",
-                        amountPiasters = piasters,
-                        amountExpression = expression,
-                        accountId = accountId,
-                        note = "مرتب",
-                    )
-                )
-                dao.insertSalaryConfirmation(
-                    SalaryConfirmationEntity(
-                        monthKey = currentMonthKey(),
-                        transactionId = txId,
-                        amountPiasters = piasters,
-                        expression = expression,
-                    )
-                )
-            }
-        }
-    }
-
-    // ---------- recurring obligations ----------
-
-    fun addObligation(title: String, expression: String, cycle: String, customDays: Int?, startDate: Long,
-                      result: (String?) -> Unit = {}) = manage(result) {
-        saveObligation(db, null, title, expression, cycle, customDays, startDate)
-        closeOverlay()
-    }
-
-    fun editObligation(id: Long, title: String, expression: String, cycle: String, days: Int?, start: Long,
-                       active: Boolean, result: (String?) -> Unit) = manage(result) {
-        saveObligation(db, id, title, expression, cycle, days, start, active)
-        openOverlay(Overlay.ObligationDetail(id))
-    }
-
-    fun deleteObligation(id: Long, result: (String?) -> Unit) = manage(result) {
-        deleteRecurringObligation(db, id)
-        closeOverlay()
-    }
-
-    fun ensureOccurrences() { viewModelScope.launch { refillObligations(db) } }
-
-    fun payOccurrence(id: Long, expression: String, accountId: Long, edit: Boolean = false, result: (String?) -> Unit = {}) =
-        manage(result) {
-            val obligation = dao.occurrenceById(id)?.obligationId
-            saveOccurrencePayment(db, id, expression, accountId, edit)
-            // secret 35: every due obligation of this month is paid
-            runCatching {
-                val month = java.time.YearMonth.now()
-                val zone = java.time.ZoneId.systemDefault()
-                val pendingThisMonth = dao.occurrencesFlow().first().count { row ->
-                    row.status == "PENDING" &&
-                        java.time.YearMonth.from(java.time.Instant.ofEpochMilli(row.dueDate).atZone(zone)) == month
-                }
-                if (pendingThisMonth == 0) markSecretFound(35)
-            }
-            if (obligation != null) openOverlay(Overlay.ObligationDetail(obligation)) else closeOverlay()
-        }
-
-    fun cancelOccurrence(id: Long, result: (String?) -> Unit) = manage(result) { cancelOccurrencePayment(db, id) }
-
-    fun skipOccurrence(id: Long, undo: Boolean = false) {
-        viewModelScope.launch {
-            db.withTransaction {
-                val row = dao.occurrenceById(id) ?: return@withTransaction
-                val expected = if (undo) "SKIPPED" else "PENDING"
-                if (row.status == expected) dao.updateOccurrence(row.copy(status = if (undo) "PENDING" else "SKIPPED"))
-            }
-        }
-    }
-
-    // ---------- financial plans ----------
-
-    fun addPlan(name: String, targetExpression: String, initialAllocationExpression: String?, planDate: Long) {
-        viewModelScope.launch {
-            val (target, _) = evaluateToPiasters(targetExpression)
-            val initial = if (!initialAllocationExpression.isNullOrBlank()) evaluateToPiasters(initialAllocationExpression).first else 0L
-            db.withTransaction {
-                val planId = dao.insertPlan(
-                    PlanEntity(name = name, targetPiasters = target, targetExpression = targetExpression, createdAt = planDate)
-                )
-                if (initial > 0) {
-                    dao.insertAllocation(
-                        AllocationEntity(
-                            planId = planId,
-                            amountPiasters = initial,
-                            expression = initialAllocationExpression!!,
-                            kind = "ALLOCATE",
-                        )
-                    )
-                }
-            }
-            closeOverlay()
-        }
-    }
-
-    fun editPlan(id: Long, name: String, targetExpression: String, date: Long, status: String,
-                 onResult: (String?) -> Unit) {
-        viewModelScope.launch {
-            try {
-                val updated = changePlan(db, id, name, targetExpression, date, status)
-                if (updated) openOverlay(Overlay.PlanDetail(id))
-                onResult(if (updated) null else "الخطة مش موجودة")
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { onResult("حفظ التعديل ما تمش. جرّب تاني.") }
-        }
-    }
-
-    fun deletePlan(id: Long, onResult: (String?) -> Unit) {
-        viewModelScope.launch {
-            try {
-                deletePlanKeepingTransactions(db, id)
-                closeOverlay()
-                onResult(null)
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { onResult("حذف الخطة ما تمش. جرّب تاني.") }
-        }
-    }
-
-    fun setPlanStatus(plan: PlanEntity, status: String) {
-        viewModelScope.launch { dao.updatePlanStatus(plan.id, status) }
-    }
-
-    /** Allocating money to a plan earmarks liquidity; it is not an expense. */
-    fun allocateToPlan(planId: Long, expression: String, kind: String) {
-        viewModelScope.launch {
-            val (piasters, _) = evaluateToPiasters(expression)
-            db.withTransaction {
-                if (dao.planById(planId)?.status != "ACTIVE") return@withTransaction
-                dao.insertAllocation(AllocationEntity(planId = planId, amountPiasters = piasters, expression = expression, kind = kind))
-            }
-            // secrets 36 and 38 are about plans the user actually built, so they count after the save
-            runCatching {
-                val plan = dao.planById(planId) ?: return@runCatching
-                val allocated = planAllocated(planId, dao.allocationsFlow().first())
-                if (plan.targetPiasters > 0 && allocated >= plan.targetPiasters) markSecretFound(36)
-                if (dao.plansFlow().first().count { it.status == "ACTIVE" } >= 5) markSecretFound(38)
-            }
-        }
-    }
-
-    fun editAllocation(id: Long, expression: String, date: Long, kind: String, result: (String?) -> Unit) =
-        manage(result) { editPlanAllocation(db, id, expression, date, kind) }
-
-    fun deleteAllocation(id: Long, result: (String?) -> Unit) = manage(result) { removePlanAllocation(db, id) }
-
-    // ---------- totals ----------
-
-    private fun liquidAccounts(): List<AccountEntity> = accounts.value.filter { it.type != "CREDIT" }
-
-    fun totalAssets(): Long {
-        var total = 0L
-        for (a in liquidAccounts()) total = Math.addExact(total, accountBalance(a, transactions.value))
-        for (d in debts.value) {
-            if (d.direction == "LENT" && !d.settled) total = Math.addExact(total, d.remainingPiasters)
-        }
-        return total
-    }
-
-    fun totalLiabilities(): Long {
-        var total = 0L
-        for (a in accounts.value) {
-            if (a.type == "CREDIT") {
-                val owed = accountBalance(a, transactions.value)
-                if (owed > 0) total = Math.addExact(total, owed)
-            }
-        }
-        for (d in debts.value) {
-            if (d.direction == "BORROWED" && !d.settled) total = Math.addExact(total, d.remainingPiasters)
-        }
-        return total
-    }
-
-    fun totalAllocatedToActivePlans(): Long {
-        var total = 0L
-        for (p in plans.value) {
-            if (p.status != "ACTIVE") continue
-            val allocated = planAllocated(p.id, allocations.value)
-            if (allocated > 0) total = Math.addExact(total, allocated)
-        }
-        return total
-    }
-
-    /** Allocation earmarks liquidity: it lowers free cash, never total assets. */
-    fun freeLiquidity(): Long {
-        var total = 0L
-        for (a in liquidAccounts()) total = Math.addExact(total, accountBalance(a, transactions.value))
-        return Math.subtractExact(total, totalAllocatedToActivePlans())
-    }
-
-    // ---------- Undo: five seconds after any save, edit or delete ----------
-
     data class UndoOffer(val label: String, val restore: suspend () -> Unit)
 
-    private val _budgetAlerts = MutableStateFlow(prefs.budgetAlertsEnabled)
+    internal val _budgetAlerts = MutableStateFlow(prefs.budgetAlertsEnabled)
     val budgetAlertsEnabled: StateFlow<Boolean> = _budgetAlerts
 
-    fun setBudgetAlertsEnabled(enabled: Boolean) {
-        prefs.budgetAlertsEnabled = enabled
-        _budgetAlerts.value = enabled
-        if (enabled) checkBudgetAlert()
-    }
-
-    private val _undo = MutableStateFlow<UndoOffer?>(null)
+    internal val _undo = MutableStateFlow<UndoOffer?>(null)
     val undo: StateFlow<UndoOffer?> = _undo
-
-    private fun offerUndo(label: String, restore: suspend () -> Unit) { _undo.value = UndoOffer(label, restore) }
-
-    fun performUndo() {
-        val offer = _undo.value ?: return
-        _undo.value = null
-        viewModelScope.launch { runCatching { offer.restore() }; checkBudgetAlert() }
-    }
-
-    fun dismissUndo() { _undo.value = null }
-
-    private fun monthStartForCycle(): Long = cycleMonthStart(java.time.ZonedDateTime.now(), prefs.cycleStartMillis)
-
-    /** One alert per threshold per month: 75% then 90% of the whole month budget. */
-    private fun checkBudgetAlert() {
-        if (!prefs.budgetAlertsEnabled) return
-        viewModelScope.launch {
-            runCatching {
-                val budget = dao.budgetsFlow().first().sumOf { it.limitPiasters }
-                if (budget <= 0L) return@launch
-                val start = monthStartForCycle()
-                val spent = dao.transactionsFlow().first()
-                    .filter { it.deletedAt == null && it.type == "EXPENSE" && it.createdAt >= start }
-                    .sumOf { it.amountPiasters }
-                val key = java.time.YearMonth.now().toString()
-                val already = if (prefs.budgetAlertMonth == key) prefs.budgetAlertThreshold else 0
-                val reached = newBudgetThreshold(spent, budget, already)
-                if (reached > 0) {
-                    prefs.budgetAlertMonth = key
-                    prefs.budgetAlertThreshold = reached
-                    ZadNotifications.budgetAlert(getApplication(), reached, spent, budget)
-                }
-            }
-        }
-    }
-
-    /** Closes the current month: stores its totals and comparison, then starts a fresh cycle from now. */
-    fun closeCurrentMonth(result: (String?) -> Unit = {}) = manage(result) {
-        val now = java.time.ZonedDateTime.now()
-        val start = monthStartForCycle()
-        val end = now.toInstant().toEpochMilli()
-        val rows = dao.transactionsFlow().first()
-        val current = monthExpenseLines(rows, start, end)
-        val last = dao.lastMonthClose()
-        val previous = last?.let { monthLinesFromJson(it.linesJson) } ?: run {
-            val previousMonth = now.toLocalDate().minusMonths(1).withDayOfMonth(1)
-            monthExpenseLines(rows, previousMonth.atStartOfDay(now.zone).toInstant().toEpochMilli(), start)
-        }
-        val previousLabel = last?.label ?: arabicDigits(
-            java.time.Instant.ofEpochMilli(start).atZone(now.zone).toLocalDate().minusMonths(1)
-                .format(java.time.format.DateTimeFormatter.ofPattern("MM/yyyy"))
-        )
-        val label = arabicDigits(
-            java.time.Instant.ofEpochMilli(end).atZone(now.zone).toLocalDate()
-                .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-        )
-        val comparison = compareMonths(label, current, previousLabel, previous)
-        val budget = dao.budgetsFlow().first().sumOf { it.limitPiasters }
-        val id = dao.insertMonthClose(
-            MonthCloseEntity(
-                closedAt = end, periodStart = start, periodEnd = end, label = label,
-                totalPiasters = comparison.totalPiasters, budgetPiasters = budget,
-                linesJson = monthLinesJson(current), compareJson = comparison.toJson(),
-            )
-        )
-        prefs.cycleStartMillis = end
-        prefs.budgetAlertMonth = ""
-        prefs.budgetAlertThreshold = 0
-        openOverlay(Overlay.MonthClose(id))
-    }
-
-    fun deleteMonthClose(id: Long) { viewModelScope.launch { dao.deleteMonthClose(id) } }
 
     fun dbPath(): String = getApplication<Application>().getDatabasePath("zad.db").absolutePath
 }

@@ -124,8 +124,8 @@ class MainActivity : FragmentActivity() {
         val defaultCrashHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
-                java.io.File(filesDir, "last_crash.txt").writeText(android.util.Log.getStackTraceString(error))
-            } catch (_: Exception) {
+                CrashLog.record(applicationContext, error)
+            } catch (_: Throwable) {
             }
             defaultCrashHandler?.uncaughtException(thread, error)
         }
@@ -397,6 +397,7 @@ fun MainScaffold(vm: MainViewModel) {
             Overlay.Gifts -> GiftsScreen(vm)
             Overlay.RawData -> RawDataScreen(vm)
             Overlay.WhatsNew -> WhatsNewScreen(vm)
+            Overlay.CrashReport -> CrashLogScreen(vm)
             Overlay.None -> AnimatedContent(
                 targetState = tab,
                 transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(180)) },

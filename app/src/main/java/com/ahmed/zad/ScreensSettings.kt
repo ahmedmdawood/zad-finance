@@ -407,6 +407,17 @@ fun SettingsTab(vm: MainViewModel) {
             }
         }
 
+        SettingsGroup("آخر عطل محلي", "تقرير تقني للعطل الأخير، من غير أي بيانات مالية") {
+            CrashLogSettingsCard()
+            androidx.compose.foundation.layout.Row(
+                Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+            ) {
+                androidx.compose.material3.OutlinedButton(onClick = { vm.openOverlay(Overlay.CrashReport) }) {
+                    Text("عرض آخر عطل")
+                }
+            }
+        }
+
         SettingsGroup("أسرار زاد", "خمسين سر مخبّى في البرنامج، وتلميحات محدودة") {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val found = vm.foundSecrets.collectAsState().value

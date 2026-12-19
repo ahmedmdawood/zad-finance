@@ -50,23 +50,15 @@ jobs:
           PYKEY
 
       - name: Build and test
-        run: gradle testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease --no-daemon --stacktrace
+        run: |
+          gradle testDebugUnitTest assembleDebug assembleRelease \
+            -PzadTestBuildType=release --no-daemon --stacktrace
 
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-
-      - name: Verify Android screens and native PDF
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 33
-          arch: x86_64
-          target: default
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: gradle connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true --no-daemon --stacktrace; test_status=$?; mkdir -p app/build/test-evidence/device; adb pull /sdcard/Android/data/dev.ahmeddawood.zadfinance/files/test-evidence/. app/build/test-evidence/device/ || true; exit $test_status
 
       - name: Verify permanent release signature
         run: |
@@ -77,38 +69,114 @@ jobs:
           grep -F '63f2ecee5fb4332a2520d8ff1018c44a91f1336c378779270762e4d027682279' app/build/test-evidence/signature.txt
           "$build_tools/zipalign" -c -p 4 "$apk"
 
-      - name: Save test evidence
+      - name: Record minified APK size
+        run: |
+          mkdir -p app/build/test-evidence
+          ls -l app/build/outputs/apk/release/app-release.apk | tee app/build/test-evidence/apk-size.txt
+          cat app/build/outputs/mapping/release/mapping.txt | wc -l | tee -a app/build/test-evidence/apk-size.txt
+
+      - name: Save build evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: v2.0.2-test-evidence
+          name: v2.0.10-build-evidence
           path: |
             app/build/test-evidence/
             app/build/reports/tests/
             app/build/test-results/
-            app/build/reports/androidTests/
-            app/build/outputs/androidTest-results/
-
+            app/build/outputs/mapping/release/mapping.txt
+            app/schemas/
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk zad-v2.0.2.apk
+        run: cp app/build/outputs/apk/release/app-release.apk zad-v2.0.10.apk
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: zad-v2.0.2-apk
-          path: zad-v2.0.2.apk
+          name: zad-v2.0.10-apk
+          path: zad-v2.0.10.apk
 
       - name: Publish to Release
-        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'Release ZAD v2.0.2')
+        if: github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.2
-          name: ZAD v2.0.2
-          body: "ZAD v2.0.2: review fixes (backup restore safety, atomic money operations, SMS amount parsing, receipts, app lock, CSV guard) and no more zero flash on opening. Includes v2.0.1 pinned notes strip, plus v2.0.0 - overspend confirmation, photo refresh fix, CSV/PDF export fix, full password-protected transaction log, account editing and deletion with preserved history. Created with care by ahmed dawood"
-          files: zad-v2.0.2.apk
-
+          tag_name: v2.0.10
+          name: ZAD v2.0.10
+          body: "ZAD v2.0.10"
+          files: zad-v2.0.10.apk
 
       - name: Remove temporary signing files
         if: always()
         run: rm -f "$RUNNER_TEMP/zad-release.p12" "$RUNNER_TEMP/zad-release-password"
+
+  device-tests:
+    # The same 9 device tests on the oldest supported Android, the reference one
+    # and the newest target, all against the R8-minified release build.
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [26, 33, 35]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Restore permanent signing key
+        env:
+          ZAD_SIGNING_BUNDLE: ${{ secrets.ZAD_SIGNING_BUNDLE }}
+        run: |
+          python3 - <<'PYKEY'
+          import os, json, base64, pathlib
+          bundle = json.loads(os.environ["ZAD_SIGNING_BUNDLE"])
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          key = root / "zad-release.p12"
+          password = root / "zad-release-password"
+          key.write_bytes(base64.b64decode(bundle["keystore"]))
+          password.write_text(bundle["password"])
+          key.chmod(0o600)
+          password.chmod(0o600)
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write("ZAD_KEYSTORE_FILE=" + str(key) + "\n")
+              env.write("ZAD_STOREPASS_FILE=" + str(password) + "\n")
+          PYKEY
+
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run device tests on the minified release build
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          target: default
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            gradle connectedAndroidTest -PzadTestBuildType=release --no-daemon --stacktrace
+            mkdir -p app/build/test-evidence/device-${{ matrix.api-level }}
+            adb pull /sdcard/Android/data/dev.ahmeddawood.zadfinance/files/test-evidence/. app/build/test-evidence/device-${{ matrix.api-level }}/ || true
+
+      - name: Save device evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zad-device-tests-api-${{ matrix.api-level }}
+          path: |
+            app/build/test-evidence/
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
