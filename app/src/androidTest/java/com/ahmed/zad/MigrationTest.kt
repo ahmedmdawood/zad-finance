@@ -156,6 +156,9 @@ class MigrationTest {
             db.execSQL(
                 "INSERT INTO category_budgets (category, limitPiasters, expression) VALUES ('طعام', 200000, '2000')"
             )
+            // A raw SQLiteDatabase starts at user_version 0; Room only runs the
+            // migrations when the file already reports version 1.
+            db.version = 1
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
