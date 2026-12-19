@@ -68,7 +68,12 @@ class V2DeviceTest {
         val file = evidence("sample.pdf")
         generateMonthlyReport(app, Uri.fromFile(file), listOf(expense()), EXPENSE_CATEGORIES)
         assertTrue(file.length() > 100)
-        assertEquals("%PDF", file.inputStream().use { String(it.readNBytes(4), Charsets.US_ASCII) })
+        // InputStream.readNBytes is Java 9 / API 33; Android 8 has no such method.
+        assertEquals("%PDF", file.inputStream().use {
+            val header = ByteArray(4)
+            it.read(header)
+            String(header, Charsets.US_ASCII)
+        })
     }
     @Test fun changingPhotoUpdatesRevisionAndPixels() {
         val vm = MainViewModel(app)
