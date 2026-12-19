@@ -47,6 +47,9 @@ android {
             signingConfig = signingConfigs.getByName(if (System.getenv("ZAD_KEYSTORE_FILE") != null) "zadRelease" else "debug")
             isMinifyEnabled = true
             isShrinkResources = true
+            // Used only when the device-test APK is minified alongside this build
+            // (-PzadTestBuildType=release).
+            testProguardFiles("proguard-test-rules.pro")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

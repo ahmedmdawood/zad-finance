@@ -62,3 +62,11 @@
 # Keep line numbers so a stack trace from a real device still points at the code.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Annotation-only types that are referenced but never packaged (some come in
+# through the test libraries when the instrumented APK is minified too).
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.lang.model.element.**
+-dontwarn javax.lang.model.**
+-dontwarn com.google.common.**
+-dontwarn com.google.auto.value.**

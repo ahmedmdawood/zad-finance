@@ -180,3 +180,94 @@ jobs:
             app/build/test-evidence/
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
+
+  startup:
+    # Cold-start comparison: the shipped v2.0.10 build against the R8-minified one,
+    # same emulator, same APK signing, three runs each.
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Restore permanent signing key
+        env:
+          ZAD_SIGNING_BUNDLE: ${{ secrets.ZAD_SIGNING_BUNDLE }}
+        run: |
+          python3 - <<'PYKEY'
+          import os, json, base64, pathlib
+          bundle = json.loads(os.environ["ZAD_SIGNING_BUNDLE"])
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          key = root / "zad-release.p12"
+          password = root / "zad-release-password"
+          key.write_bytes(base64.b64decode(bundle["keystore"]))
+          password.write_text(bundle["password"])
+          key.chmod(0o600)
+          password.chmod(0o600)
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write("ZAD_KEYSTORE_FILE=" + str(key) + "\n")
+              env.write("ZAD_STOREPASS_FILE=" + str(password) + "\n")
+          PYKEY
+
+      - name: Build minified release APK
+        run: gradle assembleRelease -PzadTestBuildType=release --no-daemon --stacktrace
+
+      - name: Build the pre-R8 release APK from v2.0.10
+        run: |
+          git worktree add /tmp/zad-before dc54ae9
+          cd /tmp/zad-before
+          gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Measure cold start before and after R8
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: default
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -e
+            mkdir -p app/build/test-evidence
+            out=app/build/test-evidence/startup.txt
+            measure() {
+              local label="$1" apk="$2"
+              adb uninstall dev.ahmeddawood.zadfinance || true
+              adb install -r "$apk" >/dev/null
+              for i in 1 2 3; do
+                adb shell am force-stop dev.ahmeddawood.zadfinance
+                sleep 2
+                echo "== $label run $i" >> "$out"
+                adb shell am start -W -n dev.ahmeddawood.zadfinance/com.ahmed.zad.MainActivity | tee -a "$out"
+                sleep 2
+              done
+            }
+            measure "before-R8 (v2.0.10)" /tmp/zad-before/app/build/outputs/apk/release/app-release.apk
+            measure "after-R8 (phase 1)" app/build/outputs/apk/release/app-release.apk
+            cat "$out"
+
+      - name: Save startup evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zad-startup-comparison
+          path: app/build/test-evidence/startup.txt
