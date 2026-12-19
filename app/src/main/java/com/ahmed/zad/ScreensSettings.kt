@@ -667,6 +667,10 @@ fun SettingsTab(vm: MainViewModel) {
 
         OutlinedButton(onClick = vm::showWhatsNew, modifier = Modifier.fillMaxWidth()) { Text("الجديد في زاد") }
 
+        SettingsGroup("نسخة مشفّرة ومجدولة", "AES-256-GCM بكلمة سر، ونسخ تلقائي في فولدر تختاره") {
+            EncryptedBackupSettings(vm)
+        }
+
         SettingsGroup("تنظيم أموالك", "المرتب المتوقع والملاحظات") {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("المرتب الشهري المتوقع", fontWeight = FontWeight.SemiBold)

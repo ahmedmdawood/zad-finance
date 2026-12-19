@@ -48,6 +48,41 @@ class ZadPrefs(context: Context) {
         set(v) = prefs.edit().putBoolean("quick_add", v).apply()
 
     /** Secrets stay locked until the gate phrase is typed in the log search. */
+    /** SAF folder the scheduled backups are written to; null means scheduling is off. */
+    var backupTreeUri: String?
+        get() = prefs.getString("backup_tree_uri", null)
+        set(v) = prefs.edit().putString("backup_tree_uri", v).apply()
+
+    /** True when the user wants the receipt images inside the scheduled backups. */
+    var backupIncludeReceipts: Boolean
+        get() = prefs.getBoolean("backup_include_receipts", true)
+        set(v) = prefs.edit().putBoolean("backup_include_receipts", v).apply()
+
+    /** The backup password, encrypted with a Keystore key. Never plain text. */
+    var backupPasswordWrapped: String?
+        get() = prefs.getString("backup_password_wrapped", null)
+        set(v) = prefs.edit().putString("backup_password_wrapped", v).apply()
+
+    /** Last successful scheduled backup, so the user can see it is really running. */
+    var lastScheduledBackupAt: Long
+        get() = prefs.getLong("last_scheduled_backup_at", 0L)
+        set(v) = prefs.edit().putLong("last_scheduled_backup_at", v).apply()
+
+    /** When the reminder alarm last fired; shown in the battery guide. */
+    var lastReminderRunAt: Long
+        get() = prefs.getLong("last_reminder_run_at", 0L)
+        set(v) = prefs.edit().putLong("last_reminder_run_at", v).apply()
+
+    /** When the widgets were last refreshed; shown in the battery guide. */
+    var lastWidgetRefreshAt: Long
+        get() = prefs.getLong("last_widget_refresh_at", 0L)
+        set(v) = prefs.edit().putLong("last_widget_refresh_at", v).apply()
+
+    /** Hide the app from screenshots and the recent-apps thumbnail. */
+    var secureScreen: Boolean
+        get() = prefs.getBoolean("secure_screen", false)
+        set(v) = prefs.edit().putBoolean("secure_screen", v).apply()
+
     var secretsUnlocked: Boolean
         get() = prefs.getBoolean("secrets_unlocked", false)
         set(v) = prefs.edit().putBoolean("secrets_unlocked", v).apply()

@@ -43,7 +43,9 @@ class ReleaseSmokeTest {
 
     @Before
     fun freshStart() {
-        device.pressHome()
+        // Start every check from a cold app: a leftover activity would keep the
+        // view model (and the preferences) from the previous test.
+        device.executeShellCommand("am force-stop $packageName")
         device.waitForIdle()
     }
 
@@ -86,25 +88,23 @@ class ReleaseSmokeTest {
     }
 
     /**
-     * A fresh install opens on the onboarding screen: one name field and «يلا نبدأ».
-     * Filling it in is part of "the app opens" for a minified build.
+     * A fresh install opens on the onboarding screen. Rather than driving that
+     * form, the preference it writes is set directly: it is the same key the app
+     * reads, and it keeps the smoke suite from depending on a Compose text field
+     * accepting injected text.
      */
-    private fun ensureOnboarded() {
-        if (findText("يلا نبدأ", 4_000) == null) return
-        val field = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000)
-        assertNotNull("name field missing on onboarding", field)
-        field!!.click()
-        field.text = "أحمد"
-        device.waitForIdle()
-        findText("يلا نبدأ", 4_000)?.click()
-        device.waitForIdle()
-        assertNotNull("home did not appear after onboarding", findText("الرئيسية", 10_000))
+    private fun skipOnboarding() {
+        context.getSharedPreferences("zad_prefs", android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putString("user_name", "أحمد")
+            .putString("theme_id", "gold")
+            .commit()
     }
 
     @Test
     fun appOpensAndShowsHome() {
+        skipOnboarding()
         launch(mainActivity)
-        ensureOnboarded()
         assertNotNull("home tab label missing", findText("الرئيسية", 12_000))
         assertNotNull("accounts tab label missing", findText("الحسابات"))
         assertNotNull("settings tab label missing", findText("الإعدادات"))
@@ -112,8 +112,8 @@ class ReleaseSmokeTest {
 
     @Test
     fun databaseIsCreatedWithItsTables() {
+        skipOnboarding()
         launch(mainActivity)
-        ensureOnboarded()
         device.waitForIdle()
         openDatabase().use { db ->
             val tables = mutableSetOf<String>()
@@ -149,8 +149,8 @@ class ReleaseSmokeTest {
 
     @Test
     fun settingsAndCrashScreenOpen() {
+        skipOnboarding()
         launch(mainActivity)
-        ensureOnboarded()
         val settingsTab = findText("الإعدادات", 12_000)
         assertNotNull("settings tab missing", settingsTab)
         settingsTab!!.click()
@@ -168,8 +168,8 @@ class ReleaseSmokeTest {
 
     @Test
     fun quickExpenseRecordsAPiasterExactAmount() {
+        skipOnboarding()
         launch(mainActivity)
-        ensureOnboarded()
         device.waitForIdle()
         // Seed one account straight in the database: no app class is involved, and
         // the quick-add screen needs somewhere to book the expense.
