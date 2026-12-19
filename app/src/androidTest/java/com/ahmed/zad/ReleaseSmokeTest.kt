@@ -70,15 +70,42 @@ class ReleaseSmokeTest {
         return null
     }
 
-    private fun openDatabase(): SQLiteDatabase =
-        SQLiteDatabase.openDatabase(
-            context.getDatabasePath("zad.db").absolutePath, null, SQLiteDatabase.OPEN_READWRITE,
-        )
+    /** The database is created on the app's first real use, so wait for the file. */
+    private fun openDatabase(timeoutMs: Long = 15_000): SQLiteDatabase {
+        val path = context.getDatabasePath("zad.db")
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (path.exists()) {
+                runCatching {
+                    return SQLiteDatabase.openDatabase(path.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
+                }
+            }
+            Thread.sleep(300)
+        }
+        throw AssertionError("the app never created its database at $path")
+    }
+
+    /**
+     * A fresh install opens on the onboarding screen: one name field and «يلا نبدأ».
+     * Filling it in is part of "the app opens" for a minified build.
+     */
+    private fun ensureOnboarded() {
+        if (findText("يلا نبدأ", 4_000) == null) return
+        val field = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000)
+        assertNotNull("name field missing on onboarding", field)
+        field!!.click()
+        field.text = "أحمد"
+        device.waitForIdle()
+        findText("يلا نبدأ", 4_000)?.click()
+        device.waitForIdle()
+        assertNotNull("home did not appear after onboarding", findText("الرئيسية", 10_000))
+    }
 
     @Test
     fun appOpensAndShowsHome() {
         launch(mainActivity)
-        assertNotNull("home tab label missing", findText("الرئيسية"))
+        ensureOnboarded()
+        assertNotNull("home tab label missing", findText("الرئيسية", 12_000))
         assertNotNull("accounts tab label missing", findText("الحسابات"))
         assertNotNull("settings tab label missing", findText("الإعدادات"))
     }
@@ -86,6 +113,7 @@ class ReleaseSmokeTest {
     @Test
     fun databaseIsCreatedWithItsTables() {
         launch(mainActivity)
+        ensureOnboarded()
         device.waitForIdle()
         openDatabase().use { db ->
             val tables = mutableSetOf<String>()
@@ -115,14 +143,17 @@ class ReleaseSmokeTest {
         val missing = expected.filter { simple -> installed.none { it.endsWith(".$simple") } }
         assertTrue("widget providers missing after R8: $missing", missing.isEmpty())
         // The receiver that the widgets use for their buttons must exist too.
-        val receiver = ComponentName(packageName, "$packageName.WidgetKeyReceiver")
+        val receiver = ComponentName(packageName, "com.ahmed.zad.WidgetKeyReceiver")
         assertNotNull(context.packageManager.getReceiverInfo(receiver, 0))
     }
 
     @Test
     fun settingsAndCrashScreenOpen() {
         launch(mainActivity)
-        findText("الإعدادات")?.click()
+        ensureOnboarded()
+        val settingsTab = findText("الإعدادات", 12_000)
+        assertNotNull("settings tab missing", settingsTab)
+        settingsTab!!.click()
         device.waitForIdle()
         val crashGroup = scrollToText("آخر عطل محلي", 10_000)
         assertNotNull("crash group missing in settings", crashGroup)
@@ -138,6 +169,7 @@ class ReleaseSmokeTest {
     @Test
     fun quickExpenseRecordsAPiasterExactAmount() {
         launch(mainActivity)
+        ensureOnboarded()
         device.waitForIdle()
         // Seed one account straight in the database: no app class is involved, and
         // the quick-add screen needs somewhere to book the expense.
