@@ -88,8 +88,8 @@
 # The instrumented APK is minified separately from the app, and R8 renames these
 # in the app, so the test process cannot resolve them by their original names.
 # The list is generated from the test APK (every androidx type it references that
-# the app no longer defines), not guessed, and keeping them costs ~50 KB because
-# they are small helpers rather than the big UI libraries.
+# the app no longer defines), not guessed, and keeping them costs about 70 KB
+# because they are small helpers rather than the big UI libraries.
 -keep class androidx.annotation.CheckResult { *; }
 -keep class androidx.annotation.ChecksSdkIntAtLeast { *; }
 -keep class androidx.annotation.DoNotInline { *; }
@@ -98,6 +98,7 @@
 -keep class androidx.annotation.Nullable { *; }
 -keep class androidx.annotation.RequiresApi { *; }
 -keep class androidx.annotation.RestrictTo { *; }
+-keep class androidx.annotation.RestrictTo$Scope { *; }
 -keep class androidx.annotation.VisibleForTesting { *; }
 -keep class androidx.compose.runtime.Applier { *; }
 -keep class androidx.compose.runtime.Composable { *; }
@@ -107,6 +108,7 @@
 -keep class androidx.compose.runtime.CompositionLocal { *; }
 -keep class androidx.compose.runtime.CompositionLocalKt { *; }
 -keep class androidx.compose.runtime.MonotonicFrameClock { *; }
+-keep class androidx.compose.runtime.MonotonicFrameClock$DefaultImpls { *; }
 -keep class androidx.compose.runtime.RecomposeScopeImplKt { *; }
 -keep class androidx.compose.runtime.ScopeUpdateScope { *; }
 -keep class androidx.compose.runtime.SnapshotStateKt { *; }
@@ -116,40 +118,51 @@
 -keep class androidx.compose.runtime.internal.ComposableLambdaKt { *; }
 -keep class androidx.compose.runtime.internal.StabilityInferred { *; }
 -keep class androidx.compose.runtime.saveable.SaveableStateRegistry { *; }
+-keep class androidx.compose.runtime.saveable.SaveableStateRegistry$Entry { *; }
 -keep class androidx.compose.runtime.snapshots.Snapshot { *; }
+-keep class androidx.compose.runtime.snapshots.Snapshot$Companion { *; }
 -keep class androidx.compose.ui.ComposedModifierKt { *; }
 -keep class androidx.compose.ui.geometry.Offset { *; }
+-keep class androidx.compose.ui.geometry.Offset$Companion { *; }
 -keep class androidx.compose.ui.geometry.OffsetKt { *; }
 -keep class androidx.compose.ui.geometry.RectKt { *; }
 -keep class androidx.compose.ui.graphics.AndroidImageBitmap_androidKt { *; }
 -keep class androidx.compose.ui.graphics.ImageBitmap { *; }
 -keep class androidx.compose.ui.input.key.Key { *; }
+-keep class androidx.compose.ui.input.key.Key$Companion { *; }
 -keep class androidx.compose.ui.input.key.Key_androidKt { *; }
 -keep class androidx.compose.ui.layout.AlignmentLine { *; }
 -keep class androidx.compose.ui.layout.LayoutCoordinatesKt { *; }
 -keep class androidx.compose.ui.layout.LayoutInfo { *; }
 -keep class androidx.compose.ui.layout.LayoutModifierKt { *; }
 -keep class androidx.compose.ui.platform.InfiniteAnimationPolicy { *; }
+-keep class androidx.compose.ui.platform.InfiniteAnimationPolicy$DefaultImpls { *; }
 -keep class androidx.compose.ui.platform.PlatformTextInputInterceptor { *; }
 -keep class androidx.compose.ui.platform.PlatformTextInputMethodRequest { *; }
 -keep class androidx.compose.ui.platform.PlatformTextInputSession { *; }
 -keep class androidx.compose.ui.platform.ViewRootForTest { *; }
+-keep class androidx.compose.ui.platform.ViewRootForTest$Companion { *; }
 -keep class androidx.compose.ui.platform.WindowRecomposerFactory { *; }
 -keep class androidx.compose.ui.semantics.CustomAccessibilityAction { *; }
 -keep class androidx.compose.ui.semantics.SemanticsConfigurationKt { *; }
 -keep class androidx.compose.ui.semantics.SemanticsOwnerKt { *; }
 -keep class androidx.compose.ui.text.font.FontFamilyResolver_androidKt { *; }
 -keep class androidx.compose.ui.text.input.ImeAction { *; }
+-keep class androidx.compose.ui.text.input.ImeAction$Companion { *; }
 -keep class androidx.compose.ui.unit.AndroidDensity_androidKt { *; }
 -keep class androidx.compose.ui.unit.Constraints { *; }
+-keep class androidx.compose.ui.unit.Constraints$Companion { *; }
 -keep class androidx.compose.ui.unit.ConstraintsKt { *; }
 -keep class androidx.compose.ui.unit.DensityKt { *; }
 -keep class androidx.compose.ui.unit.Dp { *; }
+-keep class androidx.compose.ui.unit.Dp$Companion { *; }
 -keep class androidx.compose.ui.unit.DpRect { *; }
 -keep class androidx.compose.ui.unit.IntSizeKt { *; }
 -keep class androidx.compose.ui.util.MathHelpersKt { *; }
 -keep class androidx.compose.ui.window.DialogWindowProvider { *; }
 -keep class androidx.concurrent.futures.CallbackToFutureAdapter { *; }
+-keep class androidx.concurrent.futures.CallbackToFutureAdapter$Completer { *; }
+-keep class androidx.concurrent.futures.CallbackToFutureAdapter$Resolver { *; }
 -keep class androidx.concurrent.futures.DirectExecutor { *; }
 -keep class androidx.core.os.ConfigurationCompat { *; }
 -keep class androidx.core.os.LocaleListCompat { *; }
@@ -157,11 +170,20 @@
 -keep class androidx.lifecycle.ViewTreeLifecycleOwner { *; }
 -keep class androidx.room.Room { *; }
 -keep class androidx.room.RoomDatabase { *; }
+-keep class androidx.room.RoomDatabase$PrepackagedDatabaseCallback { *; }
 -keep class androidx.room.RoomOpenHelper { *; }
+-keep class androidx.room.RoomOpenHelper$Delegate { *; }
 -keep class androidx.room.migration.AutoMigrationSpec { *; }
 -keep class androidx.room.migration.Migration { *; }
 -keep class androidx.room.util.FtsTableInfo { *; }
+-keep class androidx.room.util.FtsTableInfo$Companion { *; }
 -keep class androidx.room.util.TableInfo { *; }
+-keep class androidx.room.util.TableInfo$Companion { *; }
 -keep class androidx.room.util.ViewInfo { *; }
+-keep class androidx.room.util.ViewInfo$Companion { *; }
 -keep class androidx.sqlite.db.SupportSQLiteOpenHelper { *; }
+-keep class androidx.sqlite.db.SupportSQLiteOpenHelper$Configuration { *; }
+-keep class androidx.sqlite.db.SupportSQLiteOpenHelper$Configuration$Builder { *; }
+-keep class androidx.sqlite.db.SupportSQLiteOpenHelper$Configuration$Companion { *; }
+-keep class androidx.sqlite.db.SupportSQLiteOpenHelper$Factory { *; }
 -keep class androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory { *; }
