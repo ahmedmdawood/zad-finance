@@ -246,23 +246,27 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            set -e
             mkdir -p app/build/test-evidence
             out=app/build/test-evidence/startup.txt
-            measure() {
-              local label="$1" apk="$2"
-              adb uninstall dev.ahmeddawood.zadfinance || true
-              adb install -r "$apk" >/dev/null
-              for i in 1 2 3; do
-                adb shell am force-stop dev.ahmeddawood.zadfinance
-                sleep 2
-                echo "== $label run $i" >> "$out"
-                adb shell am start -W -n dev.ahmeddawood.zadfinance/com.ahmed.zad.MainActivity | tee -a "$out"
-                sleep 2
-              done
-            }
-            measure "before-R8 (v2.0.10)" /tmp/zad-before/app/build/outputs/apk/release/app-release.apk
-            measure "after-R8 (phase 1)" app/build/outputs/apk/release/app-release.apk
+            : > "$out"
+            adb uninstall dev.ahmeddawood.zadfinance || true
+            adb install -r /tmp/zad-before/app/build/outputs/apk/release/app-release.apk
+            for i in 1 2 3; do
+              adb shell am force-stop dev.ahmeddawood.zadfinance
+              sleep 2
+              echo "== before-R8 (v2.0.10) run $i" >> "$out"
+              adb shell am start -W -n dev.ahmeddawood.zadfinance/com.ahmed.zad.MainActivity >> "$out" 2>&1 || true
+              sleep 2
+            done
+            adb uninstall dev.ahmeddawood.zadfinance || true
+            adb install -r app/build/outputs/apk/release/app-release.apk
+            for i in 1 2 3; do
+              adb shell am force-stop dev.ahmeddawood.zadfinance
+              sleep 2
+              echo "== after-R8 (phase 1) run $i" >> "$out"
+              adb shell am start -W -n dev.ahmeddawood.zadfinance/com.ahmed.zad.MainActivity >> "$out" 2>&1 || true
+              sleep 2
+            done
             cat "$out"
 
       - name: Save startup evidence

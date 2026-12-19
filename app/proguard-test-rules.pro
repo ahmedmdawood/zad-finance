@@ -7,3 +7,4 @@
 -dontwarn javax.lang.model.**
 -dontwarn com.google.common.**
 -dontwarn com.google.auto.value.**
+-keep class androidx.tracing.** { *; }

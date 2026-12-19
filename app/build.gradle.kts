@@ -93,6 +93,9 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation("androidx.room:room-testing:2.6.1")
+    // androidx.test:runner calls androidx.tracing at runtime; when the device-test
+    // APK is minified with the release build the class has to be packaged with it.
+    androidTestImplementation("androidx.tracing:tracing:1.2.0")
     testImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("androidx.compose.ui:ui-test-junit4")
