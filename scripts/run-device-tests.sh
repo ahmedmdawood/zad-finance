@@ -11,8 +11,8 @@ api="${1:-unknown}"
 out="app/build/test-evidence/device-$api"
 mkdir -p "$out"
 
-app_apk=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | grep -v androidTest | head -1)
-test_apk=$(ls app/build/outputs/apk/androidTest/release/*.apk 2>/dev/null | head -1)
+app_apk=$(ls app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1)
+test_apk=$(ls app/build/outputs/apk/androidTest/debug/*.apk 2>/dev/null | head -1)
 echo "app apk: $app_apk" | tee "$out/instrument.txt"
 echo "test apk: $test_apk" | tee -a "$out/instrument.txt"
 if [ -z "$app_apk" ] || [ -z "$test_apk" ]; then

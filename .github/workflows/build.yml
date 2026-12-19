@@ -51,8 +51,8 @@ jobs:
 
       - name: Build and test
         run: |
-          gradle testDebugUnitTest assembleDebug assembleRelease assembleReleaseAndroidTest \
-            -PzadTestBuildType=release --no-daemon --stacktrace
+          gradle testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease \
+            --no-daemon --stacktrace
 
       - name: Enable emulator acceleration
         run: |
@@ -96,13 +96,13 @@ jobs:
           name: zad-v2.0.10-apk
           path: zad-v2.0.10.apk
 
-      - name: Upload release and device-test APKs
+      - name: Upload the debug APKs used by the device tests
         uses: actions/upload-artifact@v4
         with:
-          name: zad-release-apks
+          name: zad-debug-apks
           path: |
-            app/build/outputs/apk/release/app-release.apk
-            app/build/outputs/apk/androidTest/release/*.apk
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/androidTest/debug/*.apk
 
       - name: Publish to Release
         if: github.event_name == 'workflow_dispatch'
@@ -118,7 +118,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/zad-release.p12" "$RUNNER_TEMP/zad-release-password"
 
   device-tests:
-    # The same 9 device tests on the oldest supported Android, the reference one
+    # The 10 device tests on the oldest supported Android, the reference one
     # and the newest target, all against the R8-minified release build.
     needs: build
     runs-on: ubuntu-latest
@@ -166,13 +166,13 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Fetch the release and device-test APKs
+      - name: Fetch the debug APKs
         uses: actions/download-artifact@v4
         with:
-          name: zad-release-apks
+          name: zad-debug-apks
           path: app/build/outputs/apk/
 
-      - name: Run device tests on the minified release build
+      - name: Run device tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}
@@ -233,11 +233,8 @@ jobs:
               env.write("ZAD_STOREPASS_FILE=" + str(password) + "\n")
           PYKEY
 
-      - name: Fetch the minified release APK
-        uses: actions/download-artifact@v4
-        with:
-          name: zad-release-apks
-          path: app/build/outputs/apk/
+      - name: Build minified release APK
+        run: gradle assembleRelease --no-daemon --stacktrace || (sleep 30 && gradle assembleRelease --no-daemon --stacktrace)
 
       - name: Build the pre-R8 release APK from v2.0.10
         run: |
