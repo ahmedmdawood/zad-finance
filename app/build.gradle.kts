@@ -9,11 +9,6 @@ android {
     namespace = "com.ahmed.zad"
     compileSdk = 35
 
-    // Instrumented tests normally run against the debug build. Pass
-    // -PzadTestBuildType=release to run the same device tests against the
-    // R8-minified release build, which is where a missing keep rule shows up.
-    testBuildType = (project.findProperty("zadTestBuildType") as String?) ?: "debug"
-
     signingConfigs {
         if (System.getenv("ZAD_KEYSTORE_FILE") != null) {
             create("zadRelease") {
@@ -47,9 +42,6 @@ android {
             signingConfig = signingConfigs.getByName(if (System.getenv("ZAD_KEYSTORE_FILE") != null) "zadRelease" else "debug")
             isMinifyEnabled = true
             isShrinkResources = true
-            // Used only when the device-test APK is minified alongside this build
-            // (-PzadTestBuildType=release).
-            testProguardFiles("proguard-test-rules.pro")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -100,11 +92,6 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.14.1")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.core:core-ktx:1.15.0")
-    // androidx.test:runner (used by the release device tests) calls
-    // androidx.tracing.Trace in onCreate. The minified device-test APK takes its
-    // mapping from the app, so the class has to live in the app or the test
-    // process dies before running a single test.
-    implementation("androidx.tracing:tracing:1.2.0")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
