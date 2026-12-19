@@ -29,7 +29,7 @@ class V16Test {
     private val app get() = RuntimeEnvironment.getApplication()
     private fun expense(amount: Long = 12345L) = TransactionEntity(type = "EXPENSE", amountPiasters = amount, accountId = 1L, note = "اختبار التصدير")
     private fun evidence(name: String) = File("build/test-evidence/$name").also { it.parentFile.mkdirs() }
-    @After fun closeDb() { ZadDatabase.closeInstance() }
+    @After fun closeDb() { TestVms.cancelAll(); ZadDatabase.closeInstance() }
 
     @Test fun overspendDecisionAndNegativeBalance() {
         assertTrue(shouldWarnOverspend("EXPENSE", 600001, 600000))
@@ -50,7 +50,7 @@ class V16Test {
         assertTrue(text.contains("اختبار التصدير"))
     }
     @Test fun changingPhotoUpdatesRevisionAndPixels() {
-        val vm = MainViewModel(app)
+        val vm = TestVms.create(app)
         fun save(color: Int, expected: Long) {
             val image = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
             image.eraseColor(color)
@@ -68,7 +68,7 @@ class V16Test {
     }
     @Test fun pinnedNoteSortsFirstAndSurvivesReload() {
         File(app.filesDir, "notes.json").delete()
-        val vm = MainViewModel(app)
+        val vm = TestVms.create(app)
         vm.addNote("ملاحظة عادية")
         Thread.sleep(5)
         vm.addNote("ملاحظة مهمة")
@@ -76,7 +76,7 @@ class V16Test {
         vm.toggleNotePin(important.id)
         val pinnedFirst = vm.notes.value.sortedWith(compareByDescending<ZadNote> { it.pinned }.thenByDescending { it.createdAt })
         assertEquals("ملاحظة مهمة", pinnedFirst.first().text)
-        val reloaded = MainViewModel(app)
+        val reloaded = TestVms.create(app)
         val restored = reloaded.notes.value.first { it.id == important.id }
         assertTrue(restored.pinned)
         vm.toggleNotePin(important.id)

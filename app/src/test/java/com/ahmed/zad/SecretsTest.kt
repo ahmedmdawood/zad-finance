@@ -21,6 +21,8 @@ class SecretsTest {
     @get:Rule val compose = createComposeRule()
     private val app get() = RuntimeEnvironment.getApplication()
 
+    @After fun stopViewModels() { TestVms.cancelAll() }
+
     @Before fun clear() {
         app.getSharedPreferences("zad_prefs", android.content.Context.MODE_PRIVATE).edit().clear().commit()
     }
@@ -48,7 +50,7 @@ class SecretsTest {
     }
 
     @Test fun secretsStayLockedUntilTheGateAndTheHintBudgetIsTen() {
-        val vm = MainViewModel(app)
+        val vm = TestVms.create(app)
         assertFalse(vm.secretsUnlocked.value)
         assertFalse("nothing answers before the gate", vm.markSecretFound(1))
         assertTrue(vm.foundSecrets.value.isEmpty())
@@ -64,7 +66,7 @@ class SecretsTest {
         assertNull("the eleventh hint is refused", vm.takeSecretHint())
         assertEquals(SECRET_HINTS_TOTAL, ZadPrefs(app).secretHintsUsed)
 
-        val reopened = MainViewModel(app)
+        val reopened = TestVms.create(app)
         assertEquals(setOf(1), reopened.foundSecrets.value)
         assertEquals(0, reopened.hintsLeft.value)
         assertTrue(reopened.secretsUnlocked.value)
@@ -87,7 +89,7 @@ class SecretsTest {
     }
 
     @Test fun secretsPageRenders() {
-        val vm = MainViewModel(app)
+        val vm = TestVms.create(app)
         vm.checkSecretGate(SECRET_GATE_PHRASE)
         listOf(1, 3, 9, 41, 44, 50).forEach { vm.markSecretFound(it) }
         lateinit var host: android.view.View

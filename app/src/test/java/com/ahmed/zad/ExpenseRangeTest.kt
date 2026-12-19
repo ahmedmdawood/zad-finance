@@ -28,7 +28,7 @@ class ExpenseRangeTest {
     private val now: ZonedDateTime = ZonedDateTime.now(zone)
 
     @Before fun clearBefore() { ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") }
-    @After fun clearAfter() { ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") }
+    @After fun clearAfter() { TestVms.cancelAll(); ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") }
 
     private fun expense(amount: Long, daysAgo: Long, type: String = "EXPENSE") =
         TransactionEntity(type = type, amountPiasters = amount, accountId = 1, category = "أكل",
@@ -63,13 +63,13 @@ class ExpenseRangeTest {
     }
 
     @Test fun pickedRangeSurvivesANewViewModel() {
-        val first = MainViewModel(app)
+        val first = TestVms.create(app)
         val start = now.minusDays(5).toInstant().toEpochMilli()
         val end = now.toInstant().toEpochMilli()
         first.setExpenseRange(end, start) // deliberately inverted
         assertEquals(start, ZadPrefs(app).expenseRangeStart)
         assertEquals(end, ZadPrefs(app).expenseRangeEnd)
-        val second = MainViewModel(app)
+        val second = TestVms.create(app)
         assertEquals(start, second.expenseRange.value.start)
         assertEquals(end, second.expenseRange.value.end)
         second.setExpenseRange(0L, 0L)
@@ -84,7 +84,7 @@ class ExpenseRangeTest {
             db.dao().insertTransaction(TransactionEntity(type = "EXPENSE", amountPiasters = 80_000, accountId = id, category = "مواصلات", note = "بنزين", createdAt = now.minusDays(9).toInstant().toEpochMilli()))
             db.dao().insertTransaction(TransactionEntity(type = "EXPENSE", amountPiasters = 500_000, accountId = id, category = "أكل", note = "قديم", createdAt = now.minusDays(90).toInstant().toEpochMilli()))
         } }
-        val vm = MainViewModel(app)
+        val vm = TestVms.create(app)
         lateinit var host: android.view.View
         compose.setContent { host = LocalView.current; ZadAppTheme("gold", 0) { Surface { HomeTab(vm) } } }
         await("زاد")

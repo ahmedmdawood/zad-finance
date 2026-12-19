@@ -37,7 +37,7 @@ class ZadLedgerBenchmark {
         runBlocking { seed() }
     }
 
-    @After fun clean() { if (::db.isInitialized) { ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") } }
+    @After fun clean() { TestVms.cancelAll(); if (::db.isInitialized) { ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") } }
 
     private suspend fun seed() = db.withTransaction {
         val dao = db.dao()
@@ -72,7 +72,7 @@ class ZadLedgerBenchmark {
     }
 
     @Test fun measureLedgerAndCompose() {
-        val vm = MainViewModel(app)
+        val vm = TestVms.create(app)
         val screen = mutableStateOf("home")
         val from = System.nanoTime()
         compose.setContent {

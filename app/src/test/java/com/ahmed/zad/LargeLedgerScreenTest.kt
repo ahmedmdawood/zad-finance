@@ -22,7 +22,7 @@ class LargeLedgerScreenTest {
     @get:Rule val compose = createComposeRule()
     private val app get() = RuntimeEnvironment.getApplication()
     @Before fun clearBefore() { ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") }
-    @After fun clearAfter() { ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") }
+    @After fun clearAfter() { TestVms.cancelAll(); ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") }
 
     @Test fun exactReportAmountsAndLongAccountAndPlanNamesKeepScreenNavigable() {
         val suffix = "اسم عربي طويل جدًا لاختبار العرض ".repeat(8)
@@ -38,7 +38,7 @@ class LargeLedgerScreenTest {
             dao.insertTransaction(TransactionEntity(type = "EXPENSE", amountPiasters = 99999999999L, accountId = id, category = "أكل", createdAt = monthStart + 100))
             dao.insertTransaction(TransactionEntity(type = "EXPENSE", amountPiasters = 12345678901L, accountId = id, category = "مواصلات", createdAt = monthStart + 101))
         } }
-        val vm = MainViewModel(app)
+        val vm = TestVms.create(app)
         val route = mutableStateOf("reports")
         lateinit var host: android.view.View
         compose.setContent {

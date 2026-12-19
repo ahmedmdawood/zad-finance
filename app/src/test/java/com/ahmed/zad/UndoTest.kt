@@ -27,7 +27,7 @@ class UndoTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
     @Before fun clearBefore() { ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") }
-    @After fun clearAfter() { ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") }
+    @After fun clearAfter() { TestVms.cancelAll(); ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") }
 
     /** Idles the main looper, where viewModelScope runs, until the condition holds. */
     private fun pumpUntil(what: String, condition: () -> Boolean) {
@@ -61,7 +61,7 @@ class UndoTest {
     @Test fun deletingAMovementOffersUndoAndTheUndoBringsItBack() {
         val (dao, txId) = seed()
         assertTrue("the movement starts out visible", txId in visibleIds(dao))
-        val vm = MainViewModel(app)
+        val vm = TestVms.create(app)
 
         vm.deleteTransaction(txId)
         pumpUntil("the delete to land") { runBlocking { dao.transactionById(txId)?.deletedAt } != null }
@@ -87,7 +87,7 @@ class UndoTest {
 
     @Test fun ignoringTheUndoLeavesTheMovementDeleted() {
         val (dao, txId) = seed()
-        val vm = MainViewModel(app)
+        val vm = TestVms.create(app)
 
         vm.deleteTransaction(txId)
         pumpUntil("the delete to land") { runBlocking { dao.transactionById(txId)?.deletedAt } != null }

@@ -22,6 +22,8 @@ class WhatsNewScreenTest {
     @get:Rule val compose = createComposeRule()
     private val app get() = RuntimeEnvironment.getApplication()
 
+    @After fun stopViewModels() { TestVms.cancelAll() }
+
     @Before fun clear() {
         ZadDatabase.closeInstance(); app.deleteDatabase("zad.db")
         app.getSharedPreferences("zad_prefs", android.content.Context.MODE_PRIVATE).edit().clear().commit()
@@ -40,7 +42,7 @@ class WhatsNewScreenTest {
     }
 
     @Test fun screenShowsTabsCardsTimelineAndThePersonalLine() {
-        val vm = MainViewModel(app)
+        val vm = TestVms.create(app)
         lateinit var host: android.view.View
         compose.setContent {
             host = LocalView.current

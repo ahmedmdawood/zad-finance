@@ -30,7 +30,7 @@ class PlanChangesTest {
         db = Room.inMemoryDatabaseBuilder(app, ZadDatabase::class.java).build()
     }
 
-    @After fun close() { db.close(); ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") }
+    @After fun close() { TestVms.cancelAll(); db.close(); ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") }
 
     @Test fun updateKeepsExistingAllocationsAndTransaction() = runBlocking {
         val dao = db.dao()
@@ -76,7 +76,7 @@ class PlanChangesTest {
         val id = runBlocking {
             ZadDatabase.get(app).dao().insertPlan(PlanEntity(name = "خطة اختبار", targetPiasters = 35000, targetExpression = "350"))
         }
-        val vm = MainViewModel(app)
+        val vm = TestVms.create(app)
         vm.openOverlay(Overlay.PlanDetail(id))
         lateinit var hostView: android.view.View
         compose.setContent {

@@ -32,7 +32,7 @@ class GiftsUiTest {
         app.getSharedPreferences("zad_prefs", android.content.Context.MODE_PRIVATE).edit().clear().commit()
     }
 
-    @After fun clean() { ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") }
+    @After fun clean() { TestVms.cancelAll(); ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") }
 
     private fun seed() {
         val db = ZadDatabase.get(app)
@@ -48,7 +48,7 @@ class GiftsUiTest {
     }
 
     @Test fun giftsStayHiddenBeforeFiftyAndOpenAfter() {
-        val vm = MainViewModel(app)
+        val vm = TestVms.create(app)
         vm.checkSecretGate(SECRET_GATE_PHRASE)
         (1..49).forEach { vm.markSecretFound(it) }
         var host: android.view.View? = null
@@ -63,7 +63,7 @@ class GiftsUiTest {
 
     @Test fun giftsScreenShowsTheFourGifts() {
         seed()
-        val vm = MainViewModel(app)
+        val vm = TestVms.create(app)
         vm.checkSecretGate(SECRET_GATE_PHRASE)
         (1..SECRET_TOTAL).forEach { vm.markSecretFound(it) }
         lateinit var host: android.view.View
@@ -85,7 +85,7 @@ class GiftsUiTest {
 
     @Test fun rawModeIsReadOnlyAndShowsStoredRows() {
         seed()
-        val vm = MainViewModel(app)
+        val vm = TestVms.create(app)
         lateinit var host: android.view.View
         compose.setContent {
             host = LocalView.current

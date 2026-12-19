@@ -29,7 +29,7 @@ class Phase208ScreenTest {
         ZonedDateTime.of(year, month, day, 12, 0, 0, 0, zone).toInstant().toEpochMilli()
 
     @Before fun clearBefore() { ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") }
-    @After fun clearAfter() { ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") }
+    @After fun clearAfter() { TestVms.cancelAll(); ZadDatabase.closeInstance(); app.deleteDatabase("zad.db") }
 
     @Test fun homeDailyBudgetSettingsAndMonthComparisonScreens() {
         ZadPrefs(app).apply { userName = "أحمد"; dailyReminderEnabled = false; privacyHidden = false; appLockEnabled = false }
@@ -46,7 +46,7 @@ class Phase208ScreenTest {
             dao.insertTransaction(TransactionEntity(type = "EXPENSE", amountPiasters = 300_000, accountId = id, category = "أكل", note = "الشهر اللي فات", createdAt = lastMonth))
             dao.insertTransaction(TransactionEntity(type = "EXPENSE", amountPiasters = 90_000, accountId = id, category = "قهوة", note = "قهوة", createdAt = lastMonth + 1000))
         } }
-        val vm = MainViewModel(app)
+        val vm = TestVms.create(app)
         val route = mutableStateOf("home")
         val closeId = mutableStateOf(0L)
         lateinit var host: android.view.View
