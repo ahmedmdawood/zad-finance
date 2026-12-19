@@ -53,6 +53,15 @@
 -keep class com.ahmed.zad.SecretGroup { *; }
 -keep class com.ahmed.zad.SecretKind { *; }
 
+# ---------- Kotlin standard library ----------
+# The release device tests run with an instrumented APK that is minified against
+# this app's mapping, so any stdlib member the tests call but the app never uses
+# is missing at runtime (kotlin.LazyKt was the first one). Keeping the stdlib
+# unshrunk costs a few hundred KB and keeps the shipped build testable on a real
+# device. It is third-party code, so nothing of ZAD's own logic is exposed.
+-keep class kotlin.** { *; }
+-keep class kotlinx.coroutines.** { *; }
+
 # ---------- androidx.tracing ----------
 # Called by the instrumentation runner that drives the release device tests.
 -keep class androidx.tracing.** { *; }
