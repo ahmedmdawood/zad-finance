@@ -93,9 +93,6 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation("androidx.room:room-testing:2.6.1")
-    // androidx.test:runner calls androidx.tracing at runtime; when the device-test
-    // APK is minified with the release build the class has to be packaged with it.
-    androidTestImplementation("androidx.tracing:tracing:1.2.0")
     testImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("androidx.compose.ui:ui-test-junit4")
@@ -103,6 +100,11 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.14.1")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.core:core-ktx:1.15.0")
+    // androidx.test:runner (used by the release device tests) calls
+    // androidx.tracing.Trace in onCreate. The minified device-test APK takes its
+    // mapping from the app, so the class has to live in the app or the test
+    // process dies before running a single test.
+    implementation("androidx.tracing:tracing:1.2.0")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")

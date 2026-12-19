@@ -245,29 +245,7 @@ jobs:
           target: default
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            mkdir -p app/build/test-evidence
-            out=app/build/test-evidence/startup.txt
-            : > "$out"
-            adb uninstall dev.ahmeddawood.zadfinance || true
-            adb install -r /tmp/zad-before/app/build/outputs/apk/release/app-release.apk
-            for i in 1 2 3; do
-              adb shell am force-stop dev.ahmeddawood.zadfinance
-              sleep 2
-              echo "== before-R8 (v2.0.10) run $i" >> "$out"
-              adb shell am start -W -n dev.ahmeddawood.zadfinance/com.ahmed.zad.MainActivity >> "$out" 2>&1 || true
-              sleep 2
-            done
-            adb uninstall dev.ahmeddawood.zadfinance || true
-            adb install -r app/build/outputs/apk/release/app-release.apk
-            for i in 1 2 3; do
-              adb shell am force-stop dev.ahmeddawood.zadfinance
-              sleep 2
-              echo "== after-R8 (phase 1) run $i" >> "$out"
-              adb shell am start -W -n dev.ahmeddawood.zadfinance/com.ahmed.zad.MainActivity >> "$out" 2>&1 || true
-              sleep 2
-            done
-            cat "$out"
+          script: bash scripts/measure-startup.sh /tmp/zad-before/app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/app-release.apk app/build/test-evidence/startup.txt
 
       - name: Save startup evidence
         if: always()

@@ -53,6 +53,10 @@
 -keep class com.ahmed.zad.SecretGroup { *; }
 -keep class com.ahmed.zad.SecretKind { *; }
 
+# ---------- androidx.tracing ----------
+# Called by the instrumentation runner that drives the release device tests.
+-keep class androidx.tracing.** { *; }
+
 # ---------- Kotlin / Android defaults ----------
 -keepattributes Signature,InnerClasses,EnclosingMethod,AnnotationDefault,*Annotation*
 -keepclassmembers class kotlin.Metadata { public <methods>; }
