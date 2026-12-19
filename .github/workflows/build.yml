@@ -51,7 +51,7 @@ jobs:
 
       - name: Build and test
         run: |
-          gradle testDebugUnitTest assembleDebug assembleRelease \
+          gradle testDebugUnitTest assembleDebug assembleRelease assembleReleaseAndroidTest \
             -PzadTestBuildType=release --no-daemon --stacktrace
 
       - name: Enable emulator acceleration
@@ -95,6 +95,14 @@ jobs:
         with:
           name: zad-v2.0.10-apk
           path: zad-v2.0.10.apk
+
+      - name: Upload release and device-test APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: zad-release-apks
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/androidTest/release/*.apk
 
       - name: Publish to Release
         if: github.event_name == 'workflow_dispatch'
@@ -158,10 +166,11 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Build the release test APKs
-        run: |
-          gradle assembleRelease assembleReleaseAndroidTest -PzadTestBuildType=release \
-            --no-daemon --stacktrace
+      - name: Fetch the release and device-test APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: zad-release-apks
+          path: app/build/outputs/apk/
 
       - name: Run device tests on the minified release build
         uses: reactivecircus/android-emulator-runner@v2
@@ -224,14 +233,17 @@ jobs:
               env.write("ZAD_STOREPASS_FILE=" + str(password) + "\n")
           PYKEY
 
-      - name: Build minified release APK
-        run: gradle assembleRelease -PzadTestBuildType=release --no-daemon --stacktrace
+      - name: Fetch the minified release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: zad-release-apks
+          path: app/build/outputs/apk/
 
       - name: Build the pre-R8 release APK from v2.0.10
         run: |
           git worktree add /tmp/zad-before dc54ae9
           cd /tmp/zad-before
-          gradle assembleRelease --no-daemon --stacktrace
+          gradle assembleRelease --no-daemon --stacktrace || (sleep 30 && gradle assembleRelease --no-daemon --stacktrace)
 
       - name: Enable emulator acceleration
         run: |
